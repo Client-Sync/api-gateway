@@ -1,0 +1,17 @@
+node_modules
+dist
+logs
+coverage
+.env
+.env.local
+.env.*.local
+.git
+.gitignore
+.vscode
+.prettierrc
+.prettierignore
+eslint.config.ts
+*.md
+docker-compose.yml
+docker-compose.override.yml
+Dockerfile

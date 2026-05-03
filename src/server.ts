@@ -1,0 +1,94 @@
+import 'reflect-metadata';
+import http from 'node:http';
+import app from './app.js';
+import { Logger } from './common/logger/logger.js';
+import { AppDataSource } from './config/data-source.js';
+import { env } from './config/env.js';
+import { initSocket } from './config/socket.js';
+
+class Server {
+  private server?: http.Server;
+  private isShuttingDown = false;
+
+  async start() {
+    try {
+      Logger.info('Initializing database...');
+
+      await AppDataSource.initialize();
+
+      Logger.info('Database connected successfully');
+
+      this.server = app.listen(env.port, () => {
+        Logger.info(`Server running on port ${env.port} [${env.nodeEnv}]`);
+      });
+
+      initSocket(this.server);
+
+      this.setupGracefulShutdown();
+      this.setupProcessHandlers();
+    } catch (err) {
+      Logger.error(
+        'Failed to start server',
+        err instanceof Error ? err.message : err,
+      );
+      if (err instanceof Error && err.stack) {
+        Logger.error(err.stack);
+      }
+      process.exit(1);
+    }
+  }
+
+  private setupGracefulShutdown() {
+    const shutdown = async (signal: string) => {
+      if (this.isShuttingDown) return;
+      this.isShuttingDown = true;
+
+      Logger.warn(`Received ${signal}. Starting graceful shutdown...`);
+
+      const forceExitTimeout = setTimeout(() => {
+        Logger.error('Graceful shutdown timed out. Forcing exit.');
+        process.exit(1);
+      }, 10000);
+
+      forceExitTimeout.unref();
+
+      try {
+        const server = this.server;
+        if (server) {
+          await new Promise<void>((resolve) => {
+            server.close(() => {
+              Logger.info('HTTP server closed');
+              resolve();
+            });
+          });
+        }
+
+        if (AppDataSource.isInitialized) {
+          await AppDataSource.destroy();
+          Logger.info('Database connection closed');
+        }
+
+        process.exit(0);
+      } catch (err) {
+        Logger.error('Error during graceful shutdown', err);
+        process.exit(1);
+      }
+    };
+
+    process.on('SIGINT', () => shutdown('SIGINT'));
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+  }
+
+  private setupProcessHandlers() {
+    process.on('unhandledRejection', (reason) => {
+      Logger.error('Unhandled Promise Rejection', reason);
+    });
+
+    process.on('uncaughtException', (err) => {
+      Logger.error('Uncaught Exception — shutting down', err);
+      process.exit(1);
+    });
+  }
+}
+
+new Server().start();

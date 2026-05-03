@@ -1,0 +1,114 @@
+import { Request, Response, NextFunction } from 'express';
+import { BaseController } from '../../../common/base/base.controller.js';
+import { CommentService } from '../services/comment.service.js';
+import { getIO } from '../../../config/socket.js';
+
+export class CommentController extends BaseController {
+  constructor(private readonly service = new CommentService()) {
+    super();
+  }
+
+  list = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.listByProject(
+        req.params.projectId,
+        req.organizationId!,
+      );
+      return this.sendResponse(res, result, 'Comments retrieved successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  listPublic = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.listPublicByProject(
+        req.params.projectId,
+        req.params.slug,
+      );
+      return this.sendResponse(res, result, 'Comments retrieved successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  create = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.createComment({
+        ...req.body,
+        projectId: req.params.projectId,
+        organizationId: req.organizationId!,
+        userId: req.user!.id,
+      });
+
+      try {
+        getIO()
+          .to(`project:${req.params.projectId}`)
+          .emit('new_comment', result);
+      } catch (wsErr) {
+        return next(wsErr);
+      }
+
+      return this.sendResponse(res, result, 'Comment added successfully', 201);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  update = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.updateComment(
+        req.params.commentId,
+        req.body.content,
+        req.user!.id,
+        req.organizationId!,
+      );
+      return this.sendResponse(res, result, 'Comment updated successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  delete = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const type = (req.query.type as 'me' | 'everyone') || 'everyone';
+      await this.service.deleteComment(
+        req.params.commentId,
+        req.user!.id,
+        req.organizationId!,
+        type,
+      );
+      return this.sendResponse(res, null, 'Comment deleted successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  react = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.toggleReaction(
+        req.params.commentId,
+        req.body.emoji,
+        req.user!.id,
+        req.organizationId!,
+      );
+      return this.sendResponse(res, result, 'Reaction toggled');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  togglePin = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.togglePin(
+        req.params.commentId,
+        req.params.projectId,
+        req.organizationId!,
+      );
+
+      return this.sendResponse(res, result, 'Comment pin status toggled');
+    } catch (err) {
+      return next(err);
+    }
+  };
+}

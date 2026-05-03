@@ -1,0 +1,25 @@
+import { Column, Entity } from 'typeorm';
+import { BaseEntity } from '../../../common/base/base.entity.js';
+
+@Entity('organizations')
+export class Organization extends BaseEntity {
+  @Column({ type: 'varchar', length: 255 })
+  name!: string;
+
+  @Column({ type: 'varchar', length: 100, unique: true })
+  slug!: string;
+
+  @Column({ type: 'text', nullable: true })
+  description!: string | null;
+
+  @Column({ name: 'logo_url', type: 'text', nullable: true })
+  logoUrl?: string;
+
+  @Column({
+    name: 'theme_color',
+    type: 'varchar',
+    length: 7,
+    default: '#0f172a',
+  })
+  themeColor!: string;
+}

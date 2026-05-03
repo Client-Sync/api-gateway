@@ -1,0 +1,123 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+dotenv.config();
+
+const envSchema = z.object({
+  PORT: z.coerce.number().default(5000),
+
+  NODE_ENV: z
+    .enum(['development', 'production', 'test'])
+    .default('development'),
+
+  LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+
+  DB_HOST: z.string(),
+  DB_PORT: z.coerce.number().default(5432),
+  DB_USER: z.string(),
+  DB_PASSWORD: z.string(),
+  DB_NAME: z.string(),
+  SEED_DATABASE: z.string().default('false'),
+
+  CORS_ORIGIN: z.string().default('*'),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().default(15 * 60 * 1000),
+  RATE_LIMIT_MAX: z.coerce.number().default(100),
+
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_REFRESH_SECRET: z.string().min(32),
+  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
+  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+
+  STRIPE_SECRET_KEY: z.string().default('sk_test_placeholder'),
+  STRIPE_WEBHOOK_SECRET: z.string().default('whsec_placeholder'),
+  STRIPE_BASIC_PRICE_ID: z.string().default('price_placeholder_basic'),
+  STRIPE_PRO_PRICE_ID: z.string().default('price_placeholder_pro'),
+  FRONTEND_URL: z.string().default('http://localhost:3000'),
+
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
+
+  SUPABASE_URL: z.string().url(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string(),
+  SUPABASE_STORAGE_BUCKET: z.string().default('project-files'),
+
+  SUPABASE_STORAGE_ENDPOINT: z.string().url(),
+  SUPABASE_STORAGE_REGION: z.string().default('ap-southeast-2'),
+  SUPABASE_STORAGE_ACCESS_KEY_ID: z.string(),
+  SUPABASE_STORAGE_SECRET_ACCESS_KEY: z.string(),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error('Invalid environment variables:');
+  console.error(parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+const config = parsed.data;
+
+export const env = {
+  port: config.PORT,
+  nodeEnv: config.NODE_ENV,
+  logLevel: config.LOG_LEVEL,
+  isProduction: config.NODE_ENV === 'production',
+  isDevelopment: config.NODE_ENV === 'development',
+
+  db: {
+    host: config.DB_HOST,
+    port: config.DB_PORT,
+    user: config.DB_USER,
+    password: config.DB_PASSWORD,
+    name: config.DB_NAME,
+    seed: config.SEED_DATABASE === 'true',
+  },
+
+  cors: {
+    origin: config.CORS_ORIGIN,
+  },
+
+  rateLimit: {
+    windowMs: config.RATE_LIMIT_WINDOW_MS,
+    max: config.RATE_LIMIT_MAX,
+  },
+
+  jwt: {
+    accessSecret: config.JWT_ACCESS_SECRET,
+    refreshSecret: config.JWT_REFRESH_SECRET,
+    accessExpiresIn: config.JWT_ACCESS_EXPIRES_IN,
+    refreshExpiresIn: config.JWT_REFRESH_EXPIRES_IN,
+  },
+
+  stripe: {
+    secretKey: config.STRIPE_SECRET_KEY,
+    webhookSecret: config.STRIPE_WEBHOOK_SECRET,
+    basicPriceId: config.STRIPE_BASIC_PRICE_ID,
+    proPriceId: config.STRIPE_PRO_PRICE_ID,
+  },
+
+  smtp: {
+    host: config.SMTP_HOST,
+    port: config.SMTP_PORT,
+    user: config.SMTP_USER,
+    password: config.SMTP_PASSWORD,
+    from: config.SMTP_FROM,
+  },
+
+  frontendUrl: config.FRONTEND_URL,
+
+  supabase: {
+    url: config.SUPABASE_URL,
+    serviceRoleKey: config.SUPABASE_SERVICE_ROLE_KEY,
+    bucket: config.SUPABASE_STORAGE_BUCKET,
+    s3: {
+      endpoint: config.SUPABASE_STORAGE_ENDPOINT,
+      region: config.SUPABASE_STORAGE_REGION,
+      accessKeyId: config.SUPABASE_STORAGE_ACCESS_KEY_ID,
+      secretAccessKey: config.SUPABASE_STORAGE_SECRET_ACCESS_KEY,
+    },
+  },
+};
