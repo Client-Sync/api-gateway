@@ -3,11 +3,13 @@ import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
 import { ValidateMiddleware } from '../../../common/middleware/validate.middleware.js';
 import { OrganizationController } from '../controllers/organization.controller.js';
 import { RoleController } from '../controllers/role.controller.js';
+import { InvitationController } from '../controllers/invitation.controller.js';
 import { OrganizationValidation } from '../validations/organization.validation.js';
 
 const router = Router();
 const controller = new OrganizationController();
 const roleController = new RoleController();
+const invitationController = new InvitationController();
 
 // Roles Management
 router.get(
@@ -79,6 +81,10 @@ router.delete(
 
 // Public Routes
 router.get('/public/:slug', controller.getBySlug.bind(controller));
+router.get(
+  '/invitations/public/:token',
+  invitationController.getByToken.bind(invitationController),
+);
 
 router.get(
   '/:id/me/membership',
@@ -120,6 +126,31 @@ router.delete(
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:delete'),
   controller.removeMember.bind(controller),
+);
+
+// Invitations Management
+router.get(
+  '/:id/invitations',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('members:read'),
+  invitationController.list.bind(invitationController),
+);
+
+router.post(
+  '/:id/invitations',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('members:create'),
+  invitationController.invite.bind(invitationController),
+);
+
+router.delete(
+  '/:id/invitations/:invitationId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('members:delete'),
+  invitationController.revoke.bind(invitationController),
 );
 
 export default router;

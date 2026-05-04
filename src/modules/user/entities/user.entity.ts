@@ -52,6 +52,9 @@ export class User extends BaseEntity {
   })
   resetPasswordExpiresAt!: Date | null;
 
+  @Column({ type: 'text', nullable: true })
+  bio!: string | null;
+
   @Column({ type: 'varchar', length: 500, nullable: true, name: 'avatar_url' })
   avatarUrl!: string | null;
 }

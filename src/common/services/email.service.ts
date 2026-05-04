@@ -130,4 +130,36 @@ export class EmailService {
       );
     }
   }
+
+  async sendInvitationEmail(email: string, role: string, inviteUrl: string) {
+    const mailOptions = {
+      from: env.smtp.from || '"ClientSync" <noreply@clientsync.app>',
+      to: email,
+      subject: 'You have been invited to join a team on ClientSync',
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
+          <h2 style="color: #3b82f6;">Team Invitation</h2>
+          <p>You have been invited to join a team on ClientSync as a <strong>${role}</strong>.</p>
+          <p>Click the button below to accept the invitation and set up your account:</p>
+          <a href="${inviteUrl}" style="display: inline-block; background-color: #3b82f6; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; margin: 20px 0;">Accept Invitation</a>
+          <p>This invitation will expire in 7 days.</p>
+          <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; font-size: 12px; color: #666;">
+            &copy; ${new Date().getFullYear()} ClientSync. All rights reserved.
+          </div>
+        </div>
+      `,
+    };
+
+    try {
+      await this.transporter.sendMail(mailOptions);
+      this.logger.info(`Invitation email sent to ${email}`);
+      if (!env.smtp.host) {
+        this.logger.info(
+          `[MOCK EMAIL] To: ${email} | Role: ${role} | URL: ${inviteUrl}`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(`Failed to send invitation email to ${email}`, error);
+    }
+  }
 }

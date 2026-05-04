@@ -6,6 +6,7 @@ import { AppError } from '../../../common/exceptions/app-error.js';
 import { env } from '../../../config/env.js';
 import { AuthRepository } from '../repositories/auth.repository.js';
 import { EmailService } from '../../../common/services/email.service.js';
+import { InvitationService } from '../../organization/services/invitation.service.js';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -40,7 +41,12 @@ export class AuthService extends BaseService {
     return crypto.randomBytes(32).toString('hex');
   }
 
-  register = (data: { name: string; email: string; password: string }) =>
+  register = (data: {
+    name: string;
+    email: string;
+    password: string;
+    invitationToken?: string;
+  }) =>
     this.safeExecute(async (): Promise<AuthResponse> => {
       const existing = await this.authRepo.findByEmail(data.email);
       if (existing) {
@@ -55,18 +61,34 @@ export class AuthService extends BaseService {
         password: hashedPassword,
       });
 
-      const otp = this.generateOtp();
-      const otpExpiresAt = new Date();
-      otpExpiresAt.setMinutes(otpExpiresAt.getMinutes() + 15);
+      // Handle invitation if token provided
+      if (data.invitationToken) {
+        const invitationService = new InvitationService();
+        try {
+          await invitationService.accept(data.invitationToken, user.id);
+          // If invitation exists, we can auto-verify email
+          await this.authRepo.updateUser(user.id, { isEmailVerified: true });
+          user.isEmailVerified = true;
+        } catch (error) {
+          this.logger.error('Failed to accept invitation', error);
+          // Continue registration even if invitation fails (it might be expired)
+        }
+      }
 
-      await this.authRepo.updateUser(user.id, {
-        verificationOtp: otp,
-        otpExpiresAt,
-      });
+      if (!user.isEmailVerified) {
+        const otp = this.generateOtp();
+        const otpExpiresAt = new Date();
+        otpExpiresAt.setMinutes(otpExpiresAt.getMinutes() + 15);
 
-      await this.emailService.sendVerificationEmail(user.email, otp);
+        await this.authRepo.updateUser(user.id, {
+          verificationOtp: otp,
+          otpExpiresAt,
+        });
 
-      this.logger.info(`User registered and OTP sent: ${user.id}`);
+        await this.emailService.sendVerificationEmail(user.email, otp);
+      }
+
+      this.logger.info(`User registered: ${user.id}`);
 
       return {
         user: {
@@ -74,7 +96,7 @@ export class AuthService extends BaseService {
           name: user.name,
           email: user.email,
           isSuperAdmin: user.isSuperAdmin,
-          isEmailVerified: false,
+          isEmailVerified: user.isEmailVerified,
         },
       };
     }, 'AuthService.register');

@@ -7,7 +7,7 @@
     "#/*": "./dist/*"
   },
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --ignore logs --ignore uploads src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "lint": "eslint .",

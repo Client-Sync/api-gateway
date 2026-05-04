@@ -105,4 +105,13 @@ export class UserController extends BaseController {
       return next(err);
     }
   };
+
+  updateProfile = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.updateProfile(req.user!.id, req.body);
+      return this.sendResponse(res, result, 'Profile updated successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
 }

@@ -10,7 +10,9 @@ import {
 
 export class StripeService extends BaseService {
   private stripe: Stripe;
-  private subRepo = AppDataSource.getRepository(Subscription);
+  private get subRepo() {
+    return AppDataSource.getRepository(Subscription);
+  }
 
   constructor() {
     super();
@@ -24,10 +26,26 @@ export class StripeService extends BaseService {
     plan: SubscriptionPlan,
     userEmail: string,
   ) {
-    const priceId =
+    this.logger.info(
+      `Creating checkout session for org: ${organizationId}, plan: ${plan}`,
+    );
+    let priceId =
       plan === SubscriptionPlan.PRO
         ? env.stripe.proPriceId
         : env.stripe.basicPriceId;
+
+    if (priceId.startsWith('prod_')) {
+      const prices = await this.stripe.prices.list({
+        product: priceId,
+        active: true,
+        limit: 1,
+      });
+      if (prices.data.length > 0) {
+        priceId = prices.data[0].id;
+      } else {
+        throw new Error(`No active price found for product ${priceId}`);
+      }
+    }
 
     const session = await this.stripe.checkout.sessions.create({
       payment_method_types: ['card'],
@@ -43,6 +61,11 @@ export class StripeService extends BaseService {
       customer_email: userEmail,
       metadata: {
         organizationId,
+      },
+      subscription_data: {
+        metadata: {
+          organizationId,
+        },
       },
     });
 
@@ -88,47 +111,105 @@ export class StripeService extends BaseService {
       throw new Error(`Webhook Error: ${err.message}`);
     }
 
+    this.logger.info(`Received Stripe event: ${event.type}`);
+
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
+        this.logger.info(`Processing checkout session: ${session.id}`);
         await this.updateSubscriptionFromSession(session);
         break;
       }
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
         const subscription = event.data.object as Stripe.Subscription;
+        this.logger.info(`Processing subscription update: ${subscription.id}`);
         await this.updateSubscriptionFromStripe(subscription);
         break;
       }
+      default:
+        this.logger.info(`Unhandled event type: ${event.type}`);
     }
   }
 
   private async updateSubscriptionFromSession(
     session: Stripe.Checkout.Session,
   ) {
-    const orgId = session.metadata?.organizationId;
-    if (!orgId) return;
+    try {
+      const orgId =
+        session.metadata?.organizationId ||
+        (session as any).subscription_data?.metadata?.organizationId ||
+        (session as any).payment_intent_data?.metadata?.organizationId ||
+        (session as any).customer_details?.metadata?.organizationId ||
+        (session as any).customer_metadata?.organizationId;
 
-    const stripeSubId = session.subscription as string;
-    const stripeCustomerId = session.customer as string;
+      if (!orgId) {
+        // As a last resort, try to get it from the subscription itself
+        const stripeSubId = session.subscription as string;
+        if (stripeSubId) {
+          this.logger.info(`Checking subscription ${stripeSubId} for metadata`);
+          const stripeSub =
+            await this.stripe.subscriptions.retrieve(stripeSubId);
+          const subOrgId = stripeSub.metadata?.organizationId;
+          if (subOrgId) {
+            await this.finalizeSubscriptionUpdate(
+              subOrgId,
+              stripeSub,
+              session.customer as string,
+            );
+            return;
+          }
+        }
+        this.logger.error('No organizationId found in any metadata location');
+        return;
+      }
 
-    const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
+      const stripeSubId = session.subscription as string;
+      const stripeCustomerId = session.customer as string;
 
-    await this.subRepo.upsert(
-      {
-        organizationId: orgId,
-        stripeCustomerId,
-        stripeSubscriptionId: stripeSubId,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodEnd: new Date(stripeSub.current_period_end * 1000),
+      this.logger.info(
+        `Retrieving subscription: ${stripeSubId} for org: ${orgId}`,
+      );
+      const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
 
-        plan:
-          stripeSub.items.data[0].price.id === env.stripe.proPriceId
-            ? SubscriptionPlan.PRO
-            : SubscriptionPlan.BASIC,
-      },
-      ['organizationId'],
-    );
+      await this.finalizeSubscriptionUpdate(orgId, stripeSub, stripeCustomerId);
+    } catch (error) {
+      this.logger.error('Error in updateSubscriptionFromSession:', error);
+      throw error;
+    }
+  }
+
+  private async finalizeSubscriptionUpdate(
+    orgId: string,
+    stripeSub: Stripe.Subscription,
+    stripeCustomerId: string,
+  ) {
+    const plan =
+      stripeSub.items.data[0].price.id === env.stripe.proPriceId ||
+      stripeSub.items.data[0].price.product === env.stripe.proPriceId
+        ? SubscriptionPlan.PRO
+        : SubscriptionPlan.BASIC;
+
+    this.logger.info(`Calculated plan: ${plan}`);
+
+    let sub = await this.subRepo.findOne({ where: { organizationId: orgId } });
+    if (!sub) {
+      this.logger.info(`Creating new subscription record for org: ${orgId}`);
+      sub = this.subRepo.create({ organizationId: orgId });
+    } else {
+      this.logger.info(
+        `Updating existing subscription record for org: ${orgId}`,
+      );
+    }
+
+    sub.stripeCustomerId = stripeCustomerId;
+    sub.stripeSubscriptionId = stripeSub.id;
+    sub.status = SubscriptionStatus.ACTIVE;
+    sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+    sub.plan = plan;
+
+    await this.subRepo.save(sub);
+    this.logger.info(`Subscription saved successfully for org: ${orgId}`);
   }
 
   private async updateSubscriptionFromStripe(stripeSub: Stripe.Subscription) {

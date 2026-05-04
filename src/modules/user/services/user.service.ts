@@ -82,6 +82,21 @@ export class UserService extends BaseService {
       return this.userRepo.save(user);
     }, 'UserService.updateAvatar');
 
+  updateProfile = (
+    id: string,
+    data: { name?: string; bio?: string; avatarUrl?: string },
+  ) =>
+    this.safeExecute(async () => {
+      const user = await this.getUserById(id);
+      if (!user) throw new AppError('User not found', 404);
+
+      if (data.name) user.name = data.name;
+      if (data.bio !== undefined) user.bio = data.bio;
+      if (data.avatarUrl) user.avatarUrl = data.avatarUrl;
+
+      return this.userRepo.save(user);
+    }, 'UserService.updateProfile');
+
   deleteUser = (id: string) =>
     this.safeExecute(async () => {
       const existing = await this.userRepo.findById(id);

@@ -1,8 +1,8 @@
 import cors from 'cors';
 import express from 'express';
-import path from 'path';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import path from 'path';
 import swaggerUi from 'swagger-ui-express';
 import { AppError } from './common/exceptions/app-error.js';
 import { ResponseInterceptor } from './common/interceptor/response.interceptor.js';
@@ -12,14 +12,17 @@ import { API_PREFIX } from './config/constants.js';
 import { env } from './config/env.js';
 import { swaggerSpec } from './config/swagger.js';
 import activityRoutes from './modules/activity/routes/activity.route.js';
+import notificationRoutes from './modules/activity/routes/notification.route.js';
 import authRoutes from './modules/auth/routes/auth.route.js';
+import { StripeController } from './modules/organization/controllers/stripe.controller.js';
 import organizationRoutes from './modules/organization/routes/organization.route.js';
 import stripeRoutes from './modules/organization/routes/stripe.route.js';
 import projectRoutes from './modules/project/routes/project.route.js';
 import userRoutes from './modules/user/routes/user.route.js';
-import notificationRoutes from './modules/activity/routes/notification.route.js';
 
 const app = express();
+
+app.use(RequestLogger.log);
 
 app.use(
   helmet({
@@ -49,16 +52,18 @@ app.use(
   }),
 );
 
-app.use(
-  `${API_PREFIX}/stripe/webhook`,
-  express.raw({ type: 'application/json' }),
+const stripeController = new StripeController();
+app.post(
+  `${API_PREFIX}/organizations/webhook`,
+  express.raw({ type: '*/*' }),
+  stripeController.webhook,
 );
+
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
-app.use(RequestLogger.log);
 app.use(ResponseInterceptor.handle);
 
 app.get('/health', (_req, res) => {
@@ -75,9 +80,9 @@ if (env.nodeEnv === 'development') {
 
 app.use(`${API_PREFIX}/auth`, authRoutes);
 app.use(`${API_PREFIX}/users`, userRoutes);
+app.use(`${API_PREFIX}/organizations`, stripeRoutes);
 app.use(`${API_PREFIX}/organizations`, organizationRoutes);
 app.use(`${API_PREFIX}/organizations`, projectRoutes);
-app.use(`${API_PREFIX}/organizations`, stripeRoutes);
 app.use(`${API_PREFIX}/organizations`, notificationRoutes);
 app.use(`${API_PREFIX}/organizations`, activityRoutes);
 

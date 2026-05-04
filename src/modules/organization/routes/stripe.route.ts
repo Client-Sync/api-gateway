@@ -28,6 +28,4 @@ router.get(
   controller.getSubscription,
 );
 
-router.post('/webhook', controller.webhook);
-
 export default router;

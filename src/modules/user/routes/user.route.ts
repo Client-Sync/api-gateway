@@ -17,6 +17,18 @@ router.get(
   controller.getUsers.bind(controller),
 );
 
+router.post(
+  '/avatar',
+  upload.single('avatar'),
+  controller.uploadAvatar.bind(controller),
+);
+
+router.patch(
+  '/profile',
+  ValidateMiddleware.validate(UserValidation.update),
+  controller.updateProfile.bind(controller),
+);
+
 router.get('/:id', controller.getUserById.bind(controller));
 
 router.patch(
@@ -29,12 +41,6 @@ router.delete(
   '/:id',
   AuthMiddleware.superAdminOnly,
   controller.deleteUser.bind(controller),
-);
-
-router.post(
-  '/avatar',
-  upload.single('avatar'),
-  controller.uploadAvatar.bind(controller),
 );
 
 export default router;
