@@ -12,7 +12,7 @@ export const AppDataSource = new DataSource({
   },
 
   synchronize: env.nodeEnv === 'development',
-  logging: env.nodeEnv === 'development',
+  // logging: env.nodeEnv === 'development',
 
   entities: [
     env.nodeEnv === 'development'

@@ -66,6 +66,9 @@ export class Task extends BaseEntity {
   @Column({ type: 'timestamptz', name: 'approved_at', nullable: true })
   approvedAt?: Date;
 
+  @Column({ name: 'client_approved_name', type: 'varchar', nullable: true })
+  clientApprovedName?: string;
+
   @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;
 }

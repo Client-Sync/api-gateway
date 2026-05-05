@@ -36,12 +36,15 @@ export class Comment extends BaseEntity {
   @Column({ name: 'organization_id', type: 'uuid' })
   organizationId!: string;
 
-  @Column({ name: 'user_id', type: 'uuid' })
-  userId!: string;
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
+  userId?: string;
 
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { nullable: true })
   @JoinColumn({ name: 'user_id', referencedColumnName: 'id' })
-  user!: User;
+  user?: User;
+
+  @Column({ name: 'client_name', type: 'varchar', nullable: true })
+  clientName?: string;
 
   @Column({ name: 'reply_to_id', type: 'uuid', nullable: true })
   replyToId?: string;

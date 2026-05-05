@@ -32,6 +32,20 @@ export class CommentController extends BaseController {
     }
   };
 
+  createPublic = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.createPublicComment(
+        req.params.projectId,
+        req.params.slug,
+        req.body.content,
+        req.body.clientName,
+      );
+      return this.sendResponse(res, result, 'Comment added successfully', 201);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.createComment({

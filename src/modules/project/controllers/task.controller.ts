@@ -31,6 +31,20 @@ export class TaskController extends BaseController {
     }
   };
 
+  approvePublic = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.approvePublicTask(
+        req.params.id,
+        req.params.projectId,
+        req.params.slug,
+        req.body.clientName,
+      );
+      return this.sendResponse(res, result, 'Task approved');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.createTask({

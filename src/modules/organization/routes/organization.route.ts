@@ -153,4 +153,19 @@ router.delete(
   invitationController.revoke.bind(invitationController),
 );
 
+router.post(
+  '/:id/invitations/:invitationId/resend',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('members:invite'),
+  invitationController.resend.bind(invitationController),
+);
+
+// Global Invitation Routes (Not bound to a specific org ID in path)
+router.post(
+  '/invitations/accept',
+  AuthMiddleware.authenticate,
+  invitationController.accept.bind(invitationController),
+);
+
 export default router;

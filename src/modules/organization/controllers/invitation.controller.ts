@@ -42,9 +42,21 @@ export class InvitationController extends BaseController {
     try {
       await this.invitationService.revoke(
         req.params.invitationId,
-        req.params.id,
+        (req as any).organizationId!,
       );
-      return this.sendResponse(res, null, 'Invitation revoked');
+      return this.sendResponse(res, null, 'Invitation revoked successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  resend = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.invitationService.resend(
+        req.params.invitationId,
+        (req as any).organizationId!,
+      );
+      return this.sendResponse(res, result, 'Invitation resent successfully');
     } catch (err) {
       return next(err);
     }
@@ -56,6 +68,18 @@ export class InvitationController extends BaseController {
         req.params.token,
       );
       return this.sendResponse(res, invitation);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  accept = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { token } = req.body;
+      const userId = (req as any).user.id;
+
+      const member = await this.invitationService.accept(token, userId);
+      return this.sendResponse(res, member, 'Invitation accepted successfully');
     } catch (err) {
       return next(err);
     }

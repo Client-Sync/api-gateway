@@ -36,11 +36,47 @@ export class CommentService extends BaseService {
         isEdited: true,
         isPinned: true,
         reactions: true,
+        clientName: true,
         user: { id: true, name: true, avatarUrl: true },
       },
       relations: ['user'],
       order: { createdAt: 'ASC' },
     });
+  }
+
+  async createPublicComment(
+    projectId: string,
+    slug: string,
+    content: string,
+    clientName: string,
+  ) {
+    return this.safeExecute(async () => {
+      const projectRepo = AppDataSource.getRepository(Project);
+      const project = await projectRepo.findOne({
+        where: { id: projectId, organization: { slug } },
+      });
+
+      if (!project) {
+        throw new Error('Project not found or unauthorized');
+      }
+
+      const comment = this.repo.create({
+        projectId,
+        organizationId: project.organizationId,
+        content,
+        clientName,
+      });
+
+      const saved = await this.repo.save(comment);
+
+      const fullComment = await this.repo.findOne({
+        where: { id: saved.id },
+      });
+
+      getIO().to(`project:${projectId}`).emit('message:new', fullComment);
+
+      return fullComment;
+    }, 'CommentService.createPublicComment');
   }
 
   async createComment(data: any) {

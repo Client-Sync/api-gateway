@@ -37,6 +37,11 @@ router.get(
   taskController.listPublic,
 );
 
+router.post(
+  '/public/:slug/projects/:projectId/tasks/:id/approve',
+  taskController.approvePublic,
+);
+
 router.get(
   '/public/:slug/projects/:projectId/files',
   fileController.listPublic,
@@ -45,6 +50,11 @@ router.get(
 router.get(
   '/public/:slug/projects/:projectId/comments',
   commentController.listPublic,
+);
+
+router.post(
+  '/public/:slug/projects/:projectId/comments',
+  commentController.createPublic,
 );
 
 router.post(

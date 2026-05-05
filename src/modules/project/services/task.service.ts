@@ -128,6 +128,59 @@ export class TaskService extends BaseService {
     }, 'TaskService.approveTask');
   }
 
+  async approvePublicTask(
+    id: string,
+    projectId: string,
+    slug: string,
+    clientName: string,
+  ) {
+    return this.safeExecute(async () => {
+      const project = await this.projectRepo.findOne({
+        where: { id: projectId, organization: { slug } },
+      });
+
+      if (!project) {
+        throw new Error('Project not found or unauthorized');
+      }
+
+      const task = await this.repo.findOneByOrFail({
+        id,
+        projectId,
+        organizationId: project.organizationId,
+      });
+
+      task.status = TaskStatus.DONE;
+      task.approvedAt = new Date();
+      task.clientApprovedName = clientName;
+
+      await this.repo.save(task);
+
+      await this.activityService.log({
+        organizationId: project.organizationId,
+        action: 'TASK_APPROVED',
+        resourceType: 'PROJECT',
+        resourceId: projectId,
+        metadata: {
+          taskName: task.name,
+          approvedBy: clientName,
+          isPublic: true,
+        },
+      });
+
+      if (task.createdBy) {
+        await this.notificationService.create({
+          userId: task.createdBy,
+          organizationId: project.organizationId,
+          type: NotificationType.TASK_APPROVED,
+          message: `Deliverable "${task.name}" has been approved by client ${clientName}`,
+          data: { projectId, taskId: id },
+        });
+      }
+
+      return task;
+    }, 'TaskService.approvePublicTask');
+  }
+
   async rejectTask(id: string, organizationId: string, userId: string) {
     return this.safeExecute(async () => {
       await this.repo.update(

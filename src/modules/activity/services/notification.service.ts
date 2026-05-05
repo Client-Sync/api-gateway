@@ -45,6 +45,20 @@ export class NotificationService extends BaseService {
     });
   }
 
+  async listAllByUser(userId: string, limit = 50) {
+    const notifications = await this.repo.find({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+      take: limit,
+    });
+
+    const unreadCount = await this.repo.count({
+      where: { userId, isRead: false },
+    });
+
+    return { notifications, unreadCount };
+  }
+
   async markAsRead(id: string, userId: string) {
     await this.repo.update({ id, userId }, { isRead: true });
     return this.repo.findOneBy({ id });

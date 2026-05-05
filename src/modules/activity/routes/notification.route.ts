@@ -5,6 +5,8 @@ import { NotificationController } from '../controllers/notification.controller.j
 const router = Router();
 const controller = new NotificationController();
 
+router.get('/me/all', AuthMiddleware.authenticate, controller.listAll);
+
 router.get(
   '/:id/notifications',
   AuthMiddleware.authenticate,

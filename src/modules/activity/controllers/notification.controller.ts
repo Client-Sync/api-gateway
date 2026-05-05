@@ -28,6 +28,15 @@ export class NotificationController extends BaseController {
     }
   };
 
+  listAll = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.listAllByUser(req.user!.id);
+      return this.sendResponse(res, result, 'All notifications retrieved');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   markRead = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.markAsRead(req.params.id, req.user!.id);
