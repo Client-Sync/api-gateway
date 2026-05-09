@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ActivityController } from '../controllers/activity.controller.js';
 import { AnalyticsController } from '../controllers/analytics.controller.js';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
+import { SubscriptionMiddleware } from '../../../common/middleware/subscription.middleware.js';
 
 const router = Router();
 const controller = new ActivityController();
@@ -21,6 +22,16 @@ router.get(
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('organizations:read'),
   controller.getLogs,
+);
+
+router.get(
+  '/:id/audit-logs',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.requireFeature('audit-logs'),
+  AuthMiddleware.authorize('organizations:manage'),
+  controller.getAuditLogs,
 );
 
 export default router;

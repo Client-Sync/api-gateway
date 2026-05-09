@@ -1,7 +1,7 @@
 import { BaseService } from '../../../common/base/base.service.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { ProjectRepository } from '../repositories/project.repository.js';
-import { ProjectStatus } from '../entities/project.entity.js';
+import { Project, ProjectStatus } from '../entities/project.entity.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
 
 export class ProjectService extends BaseService {
@@ -12,30 +12,87 @@ export class ProjectService extends BaseService {
     super();
   }
 
-  getProjects = (organizationId: string) =>
+  getProjects = (
+    organizationId: string,
+    userId?: string,
+    hasGlobalAccess = false,
+    includeArchived = false,
+  ) =>
     this.safeExecute(async () => {
-      return this.projectRepo.findAllByOrganization(organizationId);
+      const projects = await this.projectRepo.findAllByOrganization(
+        organizationId,
+        userId,
+        hasGlobalAccess,
+        includeArchived,
+      );
+
+      if (projects.length === 0) return [];
+
+      const projectIds = projects.map((p) => p.id);
+      const activities =
+        await this.activityService.getLatestActivityByProjectIds(projectIds);
+
+      const activityMap = activities.reduce((acc: any, curr: any) => {
+        acc[curr.projectId] = curr.lastActivity;
+        return acc;
+      }, {});
+
+      const seventyTwoHoursAgo = new Date();
+      seventyTwoHoursAgo.setHours(seventyTwoHoursAgo.getHours() - 72);
+
+      return projects.map((p) => {
+        const lastActivity = activityMap[p.id];
+        const pulse =
+          lastActivity && new Date(lastActivity) > seventyTwoHoursAgo
+            ? 'HEALTHY'
+            : 'STAGNANT';
+        return { ...p, pulse, lastActivityAt: lastActivity };
+      });
     }, 'ProjectService.getProjects');
 
-  getProjectById = (id: string, organizationId: string) =>
+  getProjectById = (
+    id: string,
+    organizationId: string,
+    userId?: string,
+    hasGlobalAccess = false,
+  ) =>
     this.safeExecute(async () => {
-      const project = await this.projectRepo.findById(id, organizationId);
+      const project = await this.projectRepo.findById(
+        id,
+        organizationId,
+        userId,
+        hasGlobalAccess,
+      );
       if (!project) {
         throw new AppError('Project not found', 404);
       }
-      return project;
+
+      const activities =
+        await this.activityService.getLatestActivityByProjectIds([id]);
+      const lastActivity = activities[0]?.lastActivity;
+
+      const seventyTwoHoursAgo = new Date();
+      seventyTwoHoursAgo.setHours(seventyTwoHoursAgo.getHours() - 72);
+
+      const pulse =
+        lastActivity && new Date(lastActivity) > seventyTwoHoursAgo
+          ? 'HEALTHY'
+          : 'STAGNANT';
+
+      return { ...project, pulse, lastActivityAt: lastActivity };
     }, 'ProjectService.getProjectById');
 
-  createProject = (data: {
-    name: string;
-    description?: string;
-    organizationId: string;
-    createdBy: string;
-  }) =>
+  createProject = (
+    data: Partial<Project> & {
+      name: string;
+      organizationId: string;
+      createdBy: string;
+    },
+  ) =>
     this.safeExecute(async () => {
       const project = await this.projectRepo.create({
         ...data,
-        status: ProjectStatus.PLANNED,
+        status: data.status || ProjectStatus.PLANNED,
       });
       this.logger.info(
         `Project created: ${project.id} in org: ${data.organizationId}`,
@@ -78,6 +135,50 @@ export class ProjectService extends BaseService {
         throw new AppError('Project not found', 404);
       }
     }, 'ProjectService.deleteProject');
+
+  archiveProject = (id: string, organizationId: string, userId: string) =>
+    this.safeExecute(async () => {
+      const project = await this.projectRepo.update(id, organizationId, {
+        isArchived: true,
+        archivedAt: new Date(),
+      });
+      if (!project) {
+        throw new AppError('Project not found', 404);
+      }
+
+      await this.activityService.log({
+        organizationId,
+        userId,
+        action: 'PROJECT_ARCHIVED',
+        resourceType: 'PROJECT',
+        resourceId: id,
+        metadata: { name: project.name },
+      });
+
+      return project;
+    }, 'ProjectService.archiveProject');
+
+  unarchiveProject = (id: string, organizationId: string, userId: string) =>
+    this.safeExecute(async () => {
+      const project = await this.projectRepo.update(id, organizationId, {
+        isArchived: false,
+        archivedAt: undefined,
+      });
+      if (!project) {
+        throw new AppError('Project not found', 404);
+      }
+
+      await this.activityService.log({
+        organizationId,
+        userId,
+        action: 'PROJECT_RESTORED',
+        resourceType: 'PROJECT',
+        resourceId: id,
+        metadata: { name: project.name },
+      });
+
+      return project;
+    }, 'ProjectService.unarchiveProject');
 
   getPublicProjects = (slug: string) =>
     this.safeExecute(async () => {

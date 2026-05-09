@@ -14,8 +14,15 @@ declare global {
         id: string;
         organizationId: string;
         userId: string;
-        roles: string[]; // List of role names
-        permissions: string[]; // Aggregated permission strings
+        roles: string[];
+        permissions: string[];
+      };
+      subscription?: {
+        plan: string;
+        status: string;
+        currentPeriodEnd?: Date;
+        isFrozen: boolean;
+        isGracePeriod: boolean;
       };
     }
   }

@@ -9,7 +9,22 @@ export class ProjectController extends BaseController {
 
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.getProjects(req.organizationId!);
+      const { evaluatePermissions } =
+        await import('../../../config/permissions.js');
+      const hasGlobalAccess =
+        evaluatePermissions(
+          req.membership?.permissions || [],
+          'projects:manage',
+        ) ||
+        evaluatePermissions(req.membership?.permissions || [], 'projects:*');
+
+      const includeArchived = req.query.includeArchived === 'true';
+      const result = await this.service.getProjects(
+        req.organizationId!,
+        req.user!.id,
+        hasGlobalAccess,
+        includeArchived,
+      );
       return this.sendResponse(res, result, 'Projects retrieved successfully');
     } catch (err) {
       return next(err);
@@ -18,9 +33,20 @@ export class ProjectController extends BaseController {
 
   getById = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const { evaluatePermissions } =
+        await import('../../../config/permissions.js');
+      const hasGlobalAccess =
+        evaluatePermissions(
+          req.membership?.permissions || [],
+          'projects:manage',
+        ) ||
+        evaluatePermissions(req.membership?.permissions || [], 'projects:*');
+
       const result = await this.service.getProjectById(
         req.params.id,
         req.organizationId!,
+        req.user!.id,
+        hasGlobalAccess,
       );
       return this.sendResponse(res, result, 'Project retrieved successfully');
     } catch (err) {
@@ -62,6 +88,31 @@ export class ProjectController extends BaseController {
     try {
       await this.service.deleteProject(req.params.id, req.organizationId!);
       return this.sendResponse(res, null, 'Project deleted successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+  archive = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.archiveProject(
+        req.params.id,
+        req.organizationId!,
+        req.user!.id,
+      );
+      return this.sendResponse(res, result, 'Project archived successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  unarchive = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.unarchiveProject(
+        req.params.id,
+        req.organizationId!,
+        req.user!.id,
+      );
+      return this.sendResponse(res, result, 'Project restored successfully');
     } catch (err) {
       return next(err);
     }

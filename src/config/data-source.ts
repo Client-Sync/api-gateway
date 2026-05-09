@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { env } from './env.js';
+import { entities } from '../modules/entities.js';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -12,13 +13,8 @@ export const AppDataSource = new DataSource({
   },
 
   synchronize: env.nodeEnv === 'development',
-  // logging: env.nodeEnv === 'development',
 
-  entities: [
-    env.nodeEnv === 'development'
-      ? 'src/modules/**/entities/*.ts'
-      : 'dist/modules/**/entities/*.js',
-  ],
+  entities: entities,
 
   migrations: [
     env.nodeEnv === 'development'

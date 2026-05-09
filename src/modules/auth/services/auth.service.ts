@@ -7,6 +7,7 @@ import { env } from '../../../config/env.js';
 import { AuthRepository } from '../repositories/auth.repository.js';
 import { EmailService } from '../../../common/services/email.service.js';
 import { InvitationService } from '../../organization/services/invitation.service.js';
+import { OrganizationService } from '../../organization/services/organization.service.js';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -61,18 +62,26 @@ export class AuthService extends BaseService {
         password: hashedPassword,
       });
 
-      // Handle invitation if token provided
       if (data.invitationToken) {
         const invitationService = new InvitationService();
         try {
           await invitationService.accept(data.invitationToken, user.id);
-          // If invitation exists, we can auto-verify email
+
           await this.authRepo.updateUser(user.id, { isEmailVerified: true });
           user.isEmailVerified = true;
         } catch (error) {
           this.logger.error('Failed to accept invitation', error);
-          // Continue registration even if invitation fails (it might be expired)
         }
+      } else {
+        const orgService = new OrganizationService();
+        const slug = `${data.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${crypto.randomBytes(3).toString('hex')}`;
+        await orgService.createOrganization(
+          {
+            name: `${data.name}'s Workspace`,
+            slug: slug,
+          },
+          user.id,
+        );
       }
 
       if (!user.isEmailVerified) {

@@ -1,0 +1,264 @@
+import { Request, Response, NextFunction } from 'express';
+import { AppDataSource } from '../../config/data-source.js';
+import {
+  Subscription,
+  SubscriptionPlan,
+  SubscriptionStatus,
+} from '../../modules/organization/entities/subscription.entity.js';
+import { AppError } from '../exceptions/app-error.js';
+import { Project } from '../../modules/project/entities/project.entity.js';
+import { OrganizationMember } from '../../modules/organization/entities/organization-member.entity.js';
+
+export const PLAN_LIMITS: Record<
+  SubscriptionPlan,
+  {
+    maxActiveProjects: number;
+    maxArchivedProjects: number;
+    maxMembers: number;
+    features: string[];
+  }
+> = {
+  [SubscriptionPlan.FREE]: {
+    maxActiveProjects: 3,
+    maxArchivedProjects: 2,
+    maxMembers: 2,
+    features: [],
+  },
+  [SubscriptionPlan.BASIC]: {
+    maxActiveProjects: 10,
+    maxArchivedProjects: 5,
+    maxMembers: 5,
+    features: ['private-projects'],
+  },
+  [SubscriptionPlan.PRO]: {
+    maxActiveProjects: 999999,
+    maxArchivedProjects: 20,
+    maxMembers: 20,
+    features: ['private-projects', 'audit-logs'],
+  },
+  [SubscriptionPlan.ENTERPRISE]: {
+    maxActiveProjects: 999999,
+    maxArchivedProjects: 999999,
+    maxMembers: 999999,
+    features: ['private-projects', 'audit-logs', 'priority-support'],
+  },
+};
+
+export class SubscriptionMiddleware {
+  static inject = async (req: Request, _res: Response, next: NextFunction) => {
+    try {
+      const organizationId = req.organizationId;
+      if (!organizationId) {
+        return next(new AppError('Organization context required', 400));
+      }
+
+      const subRepo = AppDataSource.getRepository(Subscription);
+      let subscription = await subRepo.findOne({ where: { organizationId } });
+
+      if (!subscription) {
+        subscription = subRepo.create({
+          organizationId,
+          plan: SubscriptionPlan.FREE,
+          status: SubscriptionStatus.ACTIVE,
+        });
+      }
+
+      const now = new Date();
+      const periodEnd = subscription.currentPeriodEnd;
+      let isFrozen = false;
+      let isGracePeriod = false;
+
+      if (periodEnd && now > periodEnd) {
+        const gracePeriodEnd = new Date(
+          periodEnd.getTime() + 7 * 24 * 60 * 60 * 1000,
+        );
+        if (now > gracePeriodEnd) {
+          isFrozen = true;
+        } else {
+          isGracePeriod = true;
+        }
+      }
+
+      req.subscription = {
+        plan: subscription.plan,
+        status: subscription.status,
+        currentPeriodEnd: periodEnd,
+        isFrozen,
+        isGracePeriod,
+      };
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  static preventFrozen = (req: Request, _res: Response, next: NextFunction) => {
+    if (req.subscription?.isFrozen && req.method !== 'GET') {
+      return next(
+        new AppError(
+          'Your workspace is currently frozen due to an expired subscription. Please upgrade to resume operations.',
+          402,
+        ),
+      );
+    }
+    next();
+  };
+
+  static requireFeature = (feature: string) => {
+    return (req: Request, _res: Response, next: NextFunction) => {
+      const plan =
+        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
+      const limits = PLAN_LIMITS[plan];
+      if (!limits.features.includes(feature) && !req.user?.isSuperAdmin) {
+        return next(
+          new AppError(
+            `This feature (${feature}) is not available on your current ${plan} plan.`,
+            402,
+          ),
+        );
+      }
+      next();
+    };
+  };
+
+  /**
+   * Blocks project creation if the org has reached its active project limit.
+   * Only counts non-archived projects.
+   */
+  static checkProjectLimit = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      if (req.method !== 'POST') return next();
+
+      const plan =
+        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
+      const limit = PLAN_LIMITS[plan].maxActiveProjects;
+
+      const projectRepo = AppDataSource.getRepository(Project);
+      const count = await projectRepo.count({
+        where: { organizationId: req.organizationId, isArchived: false },
+      });
+
+      if (count >= limit && !req.user?.isSuperAdmin) {
+        return next(
+          new AppError(
+            `You've reached the limit of ${limit} active project${limit === 1 ? '' : 's'} on the ${plan} plan. Archive or delete a project, or upgrade your plan.`,
+            402,
+          ),
+        );
+      }
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Blocks archiving a project if the org has reached its archived project limit.
+   * Called before the archive action.
+   */
+  static checkArchiveLimit = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const plan =
+        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
+      const limit = PLAN_LIMITS[plan].maxArchivedProjects;
+
+      if (limit >= 999999 || req.user?.isSuperAdmin) return next();
+
+      const projectRepo = AppDataSource.getRepository(Project);
+      const count = await projectRepo.count({
+        where: { organizationId: req.organizationId, isArchived: true },
+      });
+
+      if (count >= limit) {
+        return next(
+          new AppError(
+            `You've reached the limit of ${limit} archived project${limit === 1 ? '' : 's'} on the ${plan} plan. Delete an archived project or upgrade your plan to archive more.`,
+            402,
+          ),
+        );
+      }
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  /**
+   * Blocks restoring (unarchiving) a project if the org has reached its active project limit.
+   * Called before the unarchive action.
+   */
+  static checkRestoreLimit = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const plan =
+        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
+      const limit = PLAN_LIMITS[plan].maxActiveProjects;
+
+      if (limit >= 999999 || req.user?.isSuperAdmin) return next();
+
+      const projectRepo = AppDataSource.getRepository(Project);
+      const count = await projectRepo.count({
+        where: { organizationId: req.organizationId, isArchived: false },
+      });
+
+      if (count >= limit) {
+        return next(
+          new AppError(
+            `You can't restore this project — you already have ${count} active project${count === 1 ? '' : 's'} (limit: ${limit}). Archive or delete an active project first, or upgrade your plan.`,
+            402,
+          ),
+        );
+      }
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  static checkMemberLimit = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      if (req.method !== 'POST') return next();
+
+      const plan =
+        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
+      const limit = PLAN_LIMITS[plan].maxMembers;
+
+      const memberRepo = AppDataSource.getRepository(OrganizationMember);
+      const count = await memberRepo.count({
+        where: { organizationId: req.organizationId },
+      });
+
+      if (count >= limit && !req.user?.isSuperAdmin) {
+        return next(
+          new AppError(
+            `You've reached the limit of ${limit} member${limit === 1 ? '' : 's'} on the ${plan} plan. Please upgrade your plan to invite more members.`,
+            402,
+          ),
+        );
+      }
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}

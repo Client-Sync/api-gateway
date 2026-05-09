@@ -40,6 +40,36 @@ export class Task extends BaseEntity {
   })
   priority!: TaskPriority;
 
+  @Column({
+    name: 'estimated_hours',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+  })
+  estimatedHours!: number;
+
+  @Column({
+    name: 'logged_hours',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+  })
+  loggedHours!: number;
+
+  @Column({ name: 'is_change_request', type: 'boolean', default: false })
+  isChangeRequest!: boolean;
+
+  @Column({
+    name: 'price',
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    nullable: true,
+  })
+  price?: number;
+
   @Column({ type: 'timestamptz', name: 'due_date', nullable: true })
   dueDate?: Date;
 

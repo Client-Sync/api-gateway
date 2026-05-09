@@ -1,4 +1,4 @@
-import { Column, Entity } from 'typeorm';
+import { Column, Entity, OneToOne } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 
 @Entity('organizations')
@@ -22,4 +22,7 @@ export class Organization extends BaseEntity {
     default: '#0f172a',
   })
   themeColor!: string;
+
+  @OneToOne('Subscription', 'organization')
+  subscription!: any;
 }

@@ -18,6 +18,10 @@ const envSchema = z.object({
   DB_PASSWORD: z.string(),
   DB_NAME: z.string(),
   SEED_DATABASE: z.string().default('false'),
+  ENCRYPTION_SECRET: z
+    .string()
+    .min(32)
+    .default('default_very_long_secret_key_32_chars_long'),
 
   CORS_ORIGIN: z.string().default('*'),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(15 * 60 * 1000),
@@ -48,6 +52,16 @@ const envSchema = z.object({
   SUPABASE_STORAGE_REGION: z.string().default('ap-southeast-2'),
   SUPABASE_STORAGE_ACCESS_KEY_ID: z.string(),
   SUPABASE_STORAGE_SECRET_ACCESS_KEY: z.string(),
+
+  LIVEKIT_URL: z
+    .string()
+    .url()
+    .default('https://your-livekit-server.example.com'),
+  LIVEKIT_WS_URL: z.string().default('wss://your-livekit-server.example.com'),
+  LIVEKIT_API_KEY: z.string().default('devkey'),
+  LIVEKIT_API_SECRET: z
+    .string()
+    .default('devsecret_at_least_32_chars_long_here'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -119,5 +133,13 @@ export const env = {
       accessKeyId: config.SUPABASE_STORAGE_ACCESS_KEY_ID,
       secretAccessKey: config.SUPABASE_STORAGE_SECRET_ACCESS_KEY,
     },
+  },
+  encryptionSecret: config.ENCRYPTION_SECRET,
+
+  liveKit: {
+    url: config.LIVEKIT_URL,
+    wsUrl: config.LIVEKIT_WS_URL,
+    apiKey: config.LIVEKIT_API_KEY,
+    apiSecret: config.LIVEKIT_API_SECRET,
   },
 };

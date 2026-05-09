@@ -11,6 +11,10 @@ export class SearchController extends BaseController {
     try {
       const { q } = req.query;
       const organizationId = req.organizationId!;
+      const userId = req.user!.id;
+      const isOwner =
+        req.membership?.roles?.some((r) => r === 'Owner' || r === 'Admin') ??
+        false;
 
       if (!q || typeof q !== 'string') {
         return this.sendResponse(
@@ -24,27 +28,56 @@ export class SearchController extends BaseController {
       const taskRepo = AppDataSource.getRepository(Task);
       const commentRepo = AppDataSource.getRepository(Comment);
 
+      const projectQuery = projectRepo
+        .createQueryBuilder('project')
+        .where('project.organizationId = :organizationId', { organizationId })
+        .andWhere('(project.name ILIKE :q OR project.description ILIKE :q)', {
+          q: `%${q}%`,
+        });
+
+      if (!isOwner) {
+        projectQuery.andWhere(
+          '(project.isPrivate = false OR project.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = :userId))',
+          { userId },
+        );
+      }
+      projectQuery.take(5);
+
+      const taskQuery = taskRepo
+        .createQueryBuilder('task')
+        .leftJoinAndSelect('task.project', 'project')
+        .where('task.organizationId = :organizationId', { organizationId })
+        .andWhere('(task.name ILIKE :q OR task.description ILIKE :q)', {
+          q: `%${q}%`,
+        });
+
+      if (!isOwner) {
+        taskQuery.andWhere(
+          '(project.isPrivate = false OR project.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = :userId))',
+          { userId },
+        );
+      }
+      taskQuery.take(5);
+
+      const commentQuery = commentRepo
+        .createQueryBuilder('comment')
+        .leftJoinAndSelect('comment.project', 'project')
+        .leftJoinAndSelect('comment.user', 'user')
+        .where('comment.organizationId = :organizationId', { organizationId })
+        .andWhere('comment.content ILIKE :q', { q: `%${q}%` });
+
+      if (!isOwner) {
+        commentQuery.andWhere(
+          '(project.isPrivate = false OR project.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = :userId))',
+          { userId },
+        );
+      }
+      commentQuery.take(5);
+
       const [projects, tasks, comments] = await Promise.all([
-        projectRepo.find({
-          where: [
-            { organizationId, name: ILike(`%${q}%`) },
-            { organizationId, description: ILike(`%${q}%`) },
-          ],
-          take: 5,
-        }),
-        taskRepo.find({
-          where: [
-            { organizationId, name: ILike(`%${q}%`) },
-            { organizationId, description: ILike(`%${q}%`) },
-          ],
-          relations: ['project'],
-          take: 5,
-        }),
-        commentRepo.find({
-          where: { organizationId, content: ILike(`%${q}%`) },
-          relations: ['project', 'user'],
-          take: 5,
-        }),
+        projectQuery.getMany(),
+        taskQuery.getMany(),
+        commentQuery.getMany(),
       ]);
 
       return this.sendResponse(

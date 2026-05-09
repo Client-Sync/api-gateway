@@ -1,0 +1,115 @@
+import { SubscriptionPlan } from '../entities/subscription.entity.js';
+
+export interface NavItem {
+  label: string;
+  href: string;
+  icon: string;
+  requiredPermission?: string;
+  requiredFeature?: string;
+  requiredRole?: string;
+}
+
+export interface NavGroup {
+  group: string;
+  items: NavItem[];
+}
+
+export const MASTER_NAVIGATION: NavGroup[] = [
+  {
+    group: 'Workspace',
+    items: [
+      { label: 'Overview', href: '/dashboard', icon: 'LayoutDashboard' },
+      {
+        label: 'Projects',
+        href: '/dashboard/projects',
+        icon: 'FolderKanban',
+        requiredPermission: 'projects:read',
+      },
+    ],
+  },
+  {
+    group: 'Management',
+    items: [
+      {
+        label: 'Team Members',
+        href: '/dashboard/members',
+        icon: 'Users',
+        requiredPermission: 'members:read',
+      },
+      {
+        label: 'Roles & Permissions',
+        href: '/dashboard/roles',
+        icon: 'ShieldCheck',
+        requiredPermission: 'organizations:update',
+      },
+      {
+        label: 'Billing',
+        href: '/dashboard/billing',
+        icon: 'CreditCard',
+        requiredPermission: 'billing:read',
+      },
+    ],
+  },
+  {
+    group: 'Admin',
+    items: [
+      {
+        label: 'Settings',
+        href: '/dashboard/settings',
+        icon: 'Settings',
+      },
+      {
+        label: 'Audit Log',
+        href: '/dashboard/settings/audit-log',
+        icon: 'Activity',
+        requiredPermission: 'organizations:manage',
+        requiredFeature: 'audit-logs',
+      },
+      {
+        label: 'Support',
+        href: '/dashboard/support',
+        icon: 'LifeBuoy',
+        requiredRole: 'Owner',
+      },
+    ],
+  },
+];
+
+export class NavigationService {
+  static getFilteredNavigation(
+    permissions: string[],
+    roles: string[],
+    planFeatures: string[],
+  ): NavGroup[] {
+    const effectivePermissions = [...permissions];
+    if (roles.includes('Owner') && !effectivePermissions.includes('*:*')) {
+      effectivePermissions.push('*:*');
+    }
+
+    if (roles.includes('Member') && effectivePermissions.length === 0) {
+      effectivePermissions.push(
+        'projects:read',
+        'members:read',
+        'organizations:read',
+      );
+    }
+
+    return MASTER_NAVIGATION.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (item.requiredPermission) {
+          const hasPerm =
+            effectivePermissions.includes(item.requiredPermission) ||
+            effectivePermissions.includes('*:*');
+          if (!hasPerm) return false;
+        }
+
+        if (item.requiredRole) {
+          if (!roles.includes(item.requiredRole)) return false;
+        }
+
+        return true;
+      }),
+    })).filter((group) => group.items.length > 0);
+  }
+}

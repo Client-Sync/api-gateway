@@ -7,6 +7,8 @@ import { NotificationType } from '../../activity/entities/notification.entity.js
 import { EmailService } from '../../../common/services/email.service.js';
 import { User } from '../../user/entities/user.entity.js';
 import { Project } from '../entities/project.entity.js';
+import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
+import { env } from '../../../config/env.js';
 
 export class TaskService extends BaseService {
   private repo = AppDataSource.getRepository(Task);
@@ -15,32 +17,67 @@ export class TaskService extends BaseService {
   private emailService = new EmailService();
   private userRepo = AppDataSource.getRepository(User);
   private projectRepo = AppDataSource.getRepository(Project);
+  private projectMemberRepo = AppDataSource.getRepository('ProjectMember');
 
   async listByProject(projectId: string, organizationId: string) {
-    return this.repo.find({
+    const tasks = await this.repo.find({
       where: { projectId, organizationId },
       relations: ['assignee'],
       order: { createdAt: 'DESC' },
     });
+    return tasks.map((task) => ({
+      ...task,
+      description: task.description
+        ? cryptoUtils.decrypt(task.description, env.encryptionSecret)
+        : task.description,
+    }));
   }
 
   async listPublicByProject(projectId: string, slug: string) {
-    // Verify the project belongs to the org with this slug before returning tasks
     const projectRepo = AppDataSource.getRepository(Project);
     const project = await projectRepo.findOne({
       where: { id: projectId, organization: { slug } },
       relations: ['organization'],
     });
     if (!project) return [];
-    return this.repo.find({
+    const tasks = await this.repo.find({
       where: { projectId, organizationId: project.organizationId },
       select: ['id', 'name', 'description', 'status', 'dueDate', 'createdAt'],
       order: { createdAt: 'DESC' },
     });
+    return tasks.map((task) => ({
+      ...task,
+      description: task.description
+        ? cryptoUtils.decrypt(task.description, env.encryptionSecret)
+        : task.description,
+    }));
   }
 
   async createTask(data: any) {
     return this.safeExecute(async () => {
+      const project = await this.projectRepo.findOne({
+        where: { id: data.projectId, organizationId: data.organizationId },
+      });
+      if (!project) throw new Error('Project not found');
+
+      if (data.assigneeId) {
+        if (project.isPrivate) {
+          const isProjectMember = await this.projectMemberRepo.findOne({
+            where: { projectId: data.projectId, userId: data.assigneeId },
+          });
+          if (!isProjectMember) {
+            throw new Error('Assignee is not a member of this private project');
+          }
+        }
+      }
+
+      if (data.description) {
+        data.description = cryptoUtils.encrypt(
+          data.description,
+          env.encryptionSecret,
+        );
+      }
+
       const task = this.repo.create(data);
       const saved = await this.repo.save(task);
 
@@ -86,11 +123,42 @@ export class TaskService extends BaseService {
 
   async updateTask(id: string, organizationId: string, data: any) {
     return this.safeExecute(async () => {
+      const task = await this.repo.findOne({ where: { id, organizationId } });
+      if (!task) throw new Error('Task not found');
+
+      if (data.assigneeId && data.assigneeId !== task.assigneeId) {
+        const project = await this.projectRepo.findOneBy({
+          id: task.projectId,
+        });
+        if (project?.isPrivate) {
+          const isProjectMember = await this.projectMemberRepo.findOne({
+            where: { projectId: task.projectId, userId: data.assigneeId },
+          });
+          if (!isProjectMember) {
+            throw new Error('Assignee is not a member of this private project');
+          }
+        }
+      }
+
+      if (data.description) {
+        data.description = cryptoUtils.encrypt(
+          data.description,
+          env.encryptionSecret,
+        );
+      }
+
       await this.repo.update({ id, organizationId }, data);
-      return this.repo.findOne({
+      const updated = await this.repo.findOne({
         where: { id, organizationId },
         relations: ['assignee'],
       });
+      if (updated?.description) {
+        updated.description = cryptoUtils.decrypt(
+          updated.description,
+          env.encryptionSecret,
+        );
+      }
+      return updated;
     }, 'TaskService.updateTask');
   }
 

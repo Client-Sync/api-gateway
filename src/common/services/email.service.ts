@@ -91,7 +91,7 @@ export class EmailService {
       }
     } catch (error) {
       this.logger.error(`Failed to send verification email to ${email}`, error);
-      throw new Error('Failed to send email');
+      this.logger.info(`[FALLBACK OTP] To: ${email} | OTP: ${otp}`);
     }
   }
 

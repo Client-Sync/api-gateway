@@ -1,0 +1,34 @@
+import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { BaseEntity } from '../../../common/base/base.entity.js';
+import { Project } from './project.entity.js';
+import { User } from '../../user/entities/user.entity.js';
+
+export enum ProjectRole {
+  PROJECT_ADMIN = 'PROJECT_ADMIN',
+  PROJECT_CONTRIBUTOR = 'PROJECT_CONTRIBUTOR',
+  PROJECT_VIEWER = 'PROJECT_VIEWER',
+}
+
+@Entity('project_members')
+export class ProjectMember extends BaseEntity {
+  @Column({ name: 'project_id', type: 'uuid' })
+  projectId!: string;
+
+  @ManyToOne(() => Project, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'project_id' })
+  project!: Project;
+
+  @Column({ name: 'user_id', type: 'uuid' })
+  userId!: string;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'user_id' })
+  user!: User;
+
+  @Column({
+    type: 'enum',
+    enum: ProjectRole,
+    default: ProjectRole.PROJECT_VIEWER,
+  })
+  role!: ProjectRole;
+}

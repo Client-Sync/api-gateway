@@ -20,12 +20,10 @@ export class ActivityService extends BaseService {
       const entry = this.repo.create(params);
       const saved = await this.repo.save(entry);
 
-      // Emit real-time update to the organization room
       try {
         const io = getIO();
         io.to(`org:${params.organizationId}`).emit('activity:new', saved);
       } catch (ioErr) {
-        // Socket might not be initialized in some contexts (e.g. CLI/Migration)
         this.logger.debug('Socket emission skipped: io not initialized');
       }
     } catch (err) {
@@ -40,5 +38,46 @@ export class ActivityService extends BaseService {
       order: { createdAt: 'DESC' },
       take: limit,
     });
+  }
+
+  async getAuditLogs(
+    organizationId: string,
+    options: {
+      page?: number;
+      limit?: number;
+      action?: string;
+      resourceType?: string;
+    } = {},
+  ) {
+    const { page = 1, limit = 50, action, resourceType } = options;
+    const skip = (page - 1) * limit;
+
+    const qb = this.repo
+      .createQueryBuilder('log')
+      .leftJoinAndSelect('log.user', 'user')
+      .where('log.organizationId = :organizationId', { organizationId })
+      .orderBy('log.createdAt', 'DESC')
+      .skip(skip)
+      .take(limit);
+
+    if (action) qb.andWhere('log.action = :action', { action });
+    if (resourceType)
+      qb.andWhere('log.resourceType = :resourceType', { resourceType });
+
+    const [data, total] = await qb.getManyAndCount();
+    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+  }
+
+  async getLatestActivityByProjectIds(projectIds: string[]) {
+    if (projectIds.length === 0) return [];
+
+    return this.repo
+      .createQueryBuilder('log')
+      .select('log.resourceId', 'projectId')
+      .addSelect('MAX(log.createdAt)', 'lastActivity')
+      .where('log.resourceId IN (:...projectIds)', { projectIds })
+      .andWhere('log.resourceType = :type', { type: 'PROJECT' })
+      .groupBy('log.resourceId')
+      .getRawMany();
   }
 }

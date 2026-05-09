@@ -70,7 +70,6 @@ export class AuthMiddleware {
 
       const memberRepo = AppDataSource.getRepository(OrganizationMember);
 
-      // Fetch member with roles and permissions in one go
       const membership = await memberRepo.findOne({
         where: {
           userId: req.user!.id,
@@ -205,5 +204,21 @@ export class AuthMiddleware {
       return next(new AppError('Super admin access required', 403));
     }
     next();
+  };
+
+  static requireRole = (roleName: string) => {
+    return (req: Request, _res: Response, next: NextFunction) => {
+      if (req.user?.isSuperAdmin) return next();
+
+      if (!req.membership) {
+        return next(new AppError('Organization context required', 403));
+      }
+
+      if (!req.membership.roles.includes(roleName)) {
+        return next(new AppError(`Action requires ${roleName} role`, 403));
+      }
+
+      next();
+    };
   };
 }

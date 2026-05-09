@@ -9,7 +9,7 @@ import {
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 import { Organization } from './organization.entity.js';
-import { UserRole } from './user-role.entity.js';
+import type { UserRole } from './user-role.entity.js';
 
 @Entity('organization_members')
 @Unique(['userId', 'organizationId'])
@@ -28,6 +28,6 @@ export class OrganizationMember extends BaseEntity {
   @JoinColumn({ name: 'organization_id' })
   organization!: Organization;
 
-  @OneToMany(() => UserRole, (userRole) => userRole.member)
+  @OneToMany('UserRole', (userRole: UserRole) => userRole.member)
   roles!: UserRole[];
 }

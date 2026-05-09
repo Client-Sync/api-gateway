@@ -105,10 +105,33 @@ export class OrganizationController extends BaseController {
 
   getMyMembership = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      // req.membership is already populated by AuthMiddleware.requireOrg
       return this.sendResponse(res, req.membership, 'Membership fetched');
     } catch (err) {
       next(err);
+    }
+  };
+
+  getNavigation = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { NavigationService } =
+        await import('../services/navigation.service.js');
+      const { PLAN_LIMITS } =
+        await import('../../../common/middleware/subscription.middleware.js');
+      const { StripeService } = await import('../services/stripe.service.js');
+
+      const stripeService = new StripeService();
+      const sub = await stripeService.getSubscription(req.params.id);
+      const planFeatures = sub ? PLAN_LIMITS[sub.plan].features : [];
+
+      const nav = NavigationService.getFilteredNavigation(
+        req.membership!.permissions,
+        req.membership!.roles,
+        planFeatures,
+      );
+
+      return this.sendResponse(res, nav, 'Navigation fetched');
+    } catch (err) {
+      return next(err);
     }
   };
 

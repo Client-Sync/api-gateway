@@ -1,8 +1,9 @@
 import { Column, Entity, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Organization } from './organization.entity.js';
-import { RolePermission } from './role-permission.entity.js';
-import { UserRole } from './user-role.entity.js';
+// Remove direct imports of RolePermission and UserRole to avoid circular dependency in ESM
+import type { RolePermission } from './role-permission.entity.js';
+import type { UserRole } from './user-role.entity.js';
 
 @Entity('roles')
 export class Role extends BaseEntity {
@@ -25,11 +26,15 @@ export class Role extends BaseEntity {
   @Column({ type: 'integer', default: 1 })
   version!: number;
 
-  @OneToMany(() => RolePermission, (permission) => permission.role, {
-    cascade: true,
-  })
+  @OneToMany(
+    'RolePermission',
+    (permission: RolePermission) => permission.role,
+    {
+      cascade: true,
+    },
+  )
   permissions!: RolePermission[];
 
-  @OneToMany(() => UserRole, (userRole) => userRole.role)
+  @OneToMany('UserRole', (userRole: UserRole) => userRole.role)
   userRoles!: UserRole[];
 }

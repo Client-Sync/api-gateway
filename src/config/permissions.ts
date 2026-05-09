@@ -13,7 +13,7 @@ export enum Action {
   READ = 'read',
   UPDATE = 'update',
   DELETE = 'delete',
-  MANAGE = 'manage', // Equivalent to '*'
+  MANAGE = 'manage',
 }
 
 export type Permission = `${Resource}:${Action}` | `${Resource}:*` | '*:*';
@@ -61,12 +61,6 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   },
 ];
 
-/**
- * Checks if a set of permissions satisfies a required permission.
- * Supports wildcards:
- * - 'projects:*' satisfies 'projects:delete'
- * - '*:*' satisfies anything
- */
 export function evaluatePermissions(
   userPermissions: string[],
   requiredPermission: string,
@@ -77,7 +71,6 @@ export function evaluatePermissions(
 
   const [reqResource, reqAction] = requiredPermission.split(':');
 
-  // Check resource-level wildcard
   if (
     userPermissions.includes(`${reqResource}:*`) ||
     userPermissions.includes(`${reqResource}:manage`)

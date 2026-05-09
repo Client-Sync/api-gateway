@@ -1,11 +1,13 @@
 import { AppDataSource } from '../../../config/data-source.js';
-import { Comment } from '../entities/comment.entity.js';
+import { Comment, CommentVisibility } from '../entities/comment.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 import { Project } from '../entities/project.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
 import { getIO } from '../../../config/socket.js';
 import { NotificationService } from '../../activity/services/notification.service.js';
 import { NotificationType } from '../../activity/entities/notification.entity.js';
+import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
+import { env } from '../../../config/env.js';
 
 export class CommentService extends BaseService {
   private repo = AppDataSource.getRepository(Comment);
@@ -13,11 +15,24 @@ export class CommentService extends BaseService {
   private notificationService = new NotificationService();
 
   async listByProject(projectId: string, organizationId: string) {
-    return this.repo.find({
+    const comments = await this.repo.find({
       where: { projectId, organizationId },
       relations: ['user', 'replyTo', 'replyTo.user'],
       order: { createdAt: 'ASC' },
     });
+    return comments.map((c) => ({
+      ...c,
+      content: cryptoUtils.decrypt(c.content, env.encryptionSecret),
+      replyTo: c.replyTo
+        ? {
+            ...c.replyTo,
+            content: cryptoUtils.decrypt(
+              c.replyTo.content,
+              env.encryptionSecret,
+            ),
+          }
+        : undefined,
+    }));
   }
 
   async listPublicByProject(projectId: string, slug: string) {
@@ -27,14 +42,20 @@ export class CommentService extends BaseService {
       relations: ['organization'],
     });
     if (!project) return [];
-    return this.repo.find({
-      where: { projectId, organizationId: project.organizationId },
+    const comments = await this.repo.find({
+      where: {
+        projectId,
+        organizationId: project.organizationId,
+        visibility: CommentVisibility.PUBLIC,
+      },
       select: {
         id: true,
         content: true,
         createdAt: true,
         isEdited: true,
         isPinned: true,
+        isDecision: true,
+        visibility: true,
         reactions: true,
         clientName: true,
         user: { id: true, name: true, avatarUrl: true },
@@ -42,6 +63,10 @@ export class CommentService extends BaseService {
       relations: ['user'],
       order: { createdAt: 'ASC' },
     });
+    return comments.map((c) => ({
+      ...c,
+      content: cryptoUtils.decrypt(c.content, env.encryptionSecret),
+    }));
   }
 
   async createPublicComment(
@@ -60,10 +85,15 @@ export class CommentService extends BaseService {
         throw new Error('Project not found or unauthorized');
       }
 
+      const encryptedContent = cryptoUtils.encrypt(
+        content,
+        env.encryptionSecret,
+      );
+
       const comment = this.repo.create({
         projectId,
         organizationId: project.organizationId,
-        content,
+        content: encryptedContent,
         clientName,
       });
 
@@ -73,7 +103,10 @@ export class CommentService extends BaseService {
         where: { id: saved.id },
       });
 
-      getIO().to(`project:${projectId}`).emit('message:new', fullComment);
+      if (fullComment) {
+        fullComment.content = content;
+        getIO().to(`project:${projectId}`).emit('message:new', fullComment);
+      }
 
       return fullComment;
     }, 'CommentService.createPublicComment');
@@ -81,8 +114,13 @@ export class CommentService extends BaseService {
 
   async createComment(data: any) {
     return this.safeExecute(async () => {
-      const mentions = await this.extractMentions(data.content);
+      const originalContent = data.content;
+      const mentions = await this.extractMentions(originalContent);
       data.mentions = mentions;
+
+      data.content = cryptoUtils.encrypt(originalContent, env.encryptionSecret);
+
+      data.visibility = data.visibility || CommentVisibility.PUBLIC;
 
       const comment = this.repo.create(data);
       const saved = (await this.repo.save(comment)) as unknown as Comment;
@@ -92,21 +130,26 @@ export class CommentService extends BaseService {
         relations: ['user', 'replyTo', 'replyTo.user'],
       });
 
-      getIO().to(`project:${data.projectId}`).emit('message:new', fullComment);
+      if (fullComment) {
+        fullComment.content = originalContent;
+        if (fullComment.replyTo) {
+          fullComment.replyTo.content = cryptoUtils.decrypt(
+            fullComment.replyTo.content,
+            env.encryptionSecret,
+          );
+        }
+        getIO()
+          .to(`project:${data.projectId}`)
+          .emit('message:new', fullComment);
 
-      if (mentions.length > 0) {
-        mentions.forEach(async (userId) => {
-          await this.notificationService.create({
-            userId,
-            organizationId: data.organizationId,
-            type: NotificationType.MENTION,
-            message: `${fullComment?.user?.name || 'Someone'} mentioned you in a project discussion`,
-            data: {
-              projectId: data.projectId,
-              commentId: saved.id,
-            },
-          });
-        });
+        if (mentions.length > 0) {
+          await this.handleMentions(
+            mentions,
+            fullComment,
+            data.organizationId,
+            data.userId,
+          );
+        }
       }
 
       return fullComment;
@@ -126,9 +169,10 @@ export class CommentService extends BaseService {
         organizationId,
       });
 
-      comment.content = content;
+      const originalContent = content;
+      comment.content = cryptoUtils.encrypt(content, env.encryptionSecret);
       comment.isEdited = true;
-      comment.mentions = await this.extractMentions(content);
+      comment.mentions = await this.extractMentions(originalContent);
 
       const updated = await this.repo.save(comment);
       const fullComment = await this.repo.findOne({
@@ -136,9 +180,18 @@ export class CommentService extends BaseService {
         relations: ['user', 'replyTo', 'replyTo.user'],
       });
 
-      getIO()
-        .to(`project:${comment.projectId}`)
-        .emit('message:update', fullComment);
+      if (fullComment) {
+        fullComment.content = originalContent;
+        if (fullComment.replyTo) {
+          fullComment.replyTo.content = cryptoUtils.decrypt(
+            fullComment.replyTo.content,
+            env.encryptionSecret,
+          );
+        }
+        getIO()
+          .to(`project:${comment.projectId}`)
+          .emit('message:update', fullComment);
+      }
       return fullComment;
     }, 'CommentService.updateComment');
   }
@@ -193,9 +246,21 @@ export class CommentService extends BaseService {
         relations: ['user', 'replyTo', 'replyTo.user'],
       });
 
-      getIO()
-        .to(`project:${comment.projectId}`)
-        .emit('reaction:update', updated);
+      if (updated) {
+        updated.content = cryptoUtils.decrypt(
+          updated.content,
+          env.encryptionSecret,
+        );
+        if (updated.replyTo) {
+          updated.replyTo.content = cryptoUtils.decrypt(
+            updated.replyTo.content,
+            env.encryptionSecret,
+          );
+        }
+        getIO()
+          .to(`project:${comment.projectId}`)
+          .emit('reaction:update', updated);
+      }
       return updated;
     }, 'CommentService.toggleReaction');
   }
@@ -219,25 +284,118 @@ export class CommentService extends BaseService {
         relations: ['user', 'replyTo', 'replyTo.user'],
       });
 
-      getIO().to(`project:${projectId}`).emit('message:update', updated);
+      if (updated) {
+        updated.content = cryptoUtils.decrypt(
+          updated.content,
+          env.encryptionSecret,
+        );
+        if (updated.replyTo) {
+          updated.replyTo.content = cryptoUtils.decrypt(
+            updated.replyTo.content,
+            env.encryptionSecret,
+          );
+        }
+        getIO().to(`project:${projectId}`).emit('message:update', updated);
+      }
       return updated;
     }, 'CommentService.togglePin');
+  }
+
+  async toggleDecision(
+    commentId: string,
+    projectId: string,
+    organizationId: string,
+  ) {
+    return this.safeExecute(async () => {
+      const comment = await this.repo.findOneByOrFail({
+        id: commentId,
+        projectId,
+        organizationId,
+      });
+      comment.isDecision = !comment.isDecision;
+      await this.repo.save(comment);
+
+      const updated = await this.repo.findOne({
+        where: { id: commentId },
+        relations: ['user', 'replyTo', 'replyTo.user'],
+      });
+
+      if (updated) {
+        updated.content = cryptoUtils.decrypt(
+          updated.content,
+          env.encryptionSecret,
+        );
+        getIO().to(`project:${projectId}`).emit('message:update', updated);
+      }
+      return updated;
+    }, 'CommentService.toggleDecision');
   }
 
   private async extractMentions(content: string): Promise<string[]> {
     const mentionRegex = /@(\w+)/g;
     const matches = [...content.matchAll(mentionRegex)];
-    const names = matches.map((m) => m[1]);
 
-    if (names.includes('everyone')) {
-    }
+    if (matches.length === 0) return [];
 
-    if (names.length === 0) return [];
+    return matches.map((m) => m[1]);
+  }
 
-    const users = await this.userRepo.find({
-      where: names.map((name) => ({ name })),
+  private async handleMentions(
+    mentions: string[],
+    comment: Comment,
+    organizationId: string,
+    actorId: string,
+  ) {
+    const project = await AppDataSource.getRepository(Project).findOne({
+      where: { id: comment.projectId },
+      relations: ['members', 'members.user'],
     });
 
-    return users.map((u) => u.id);
+    if (!project) return;
+
+    const actor = await AppDataSource.getRepository(User).findOneBy({
+      id: actorId,
+    });
+    const actorName = actor?.name || 'A team member';
+
+    if (mentions.includes('all')) {
+      for (const member of project.members) {
+        if (member.userId !== actorId) {
+          await this.notificationService.create({
+            userId: member.userId,
+            organizationId,
+            type: NotificationType.MENTION,
+            message: `${actorName} mentioned @all in ${project.name}`,
+            data: {
+              projectId: project.id,
+              commentId: comment.id,
+            },
+          });
+        }
+      }
+      return;
+    }
+
+    for (const mention of mentions) {
+      const targetMember = project.members.find(
+        (m) =>
+          m.user.name.toLowerCase().replace(/\s+/g, '') ===
+            mention.toLowerCase() ||
+          m.user.email.split('@')[0].toLowerCase() === mention.toLowerCase(),
+      );
+
+      if (targetMember && targetMember.userId !== actorId) {
+        await this.notificationService.create({
+          userId: targetMember.userId,
+          organizationId,
+          type: NotificationType.MENTION,
+          message: `${actorName} mentioned you in ${project.name}`,
+          data: {
+            projectId: project.id,
+            commentId: comment.id,
+          },
+        });
+      }
+    }
   }
 }

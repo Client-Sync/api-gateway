@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
+import { SubscriptionMiddleware } from '../../../common/middleware/subscription.middleware.js';
 import { ValidateMiddleware } from '../../../common/middleware/validate.middleware.js';
 import { OrganizationController } from '../controllers/organization.controller.js';
 import { RoleController } from '../controllers/role.controller.js';
@@ -11,7 +12,6 @@ const controller = new OrganizationController();
 const roleController = new RoleController();
 const invitationController = new InvitationController();
 
-// Roles Management
 router.get(
   '/:id/roles',
   AuthMiddleware.authenticate,
@@ -44,7 +44,6 @@ router.delete(
   roleController.delete.bind(roleController),
 );
 
-// Organizations Lifecycle
 router.post(
   '/',
   AuthMiddleware.authenticate,
@@ -60,6 +59,14 @@ router.get(
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('organizations:read'),
   controller.getById.bind(controller),
+);
+
+router.get(
+  '/:id/subscription',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  (req, res) => res.json({ success: true, data: req.subscription }),
 );
 
 router.patch(
@@ -79,7 +86,6 @@ router.delete(
   controller.delete.bind(controller),
 );
 
-// Public Routes
 router.get('/public/:slug', controller.getBySlug.bind(controller));
 router.get(
   '/invitations/public/:token',
@@ -93,7 +99,13 @@ router.get(
   controller.getMyMembership.bind(controller),
 );
 
-// Member Management
+router.get(
+  '/:id/navigation',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  controller.getNavigation.bind(controller),
+);
+
 router.get(
   '/:id/members',
   AuthMiddleware.authenticate,
@@ -106,6 +118,9 @@ router.post(
   '/:id/members',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
+  SubscriptionMiddleware.checkMemberLimit,
   AuthMiddleware.authorize('members:create'),
   ValidateMiddleware.validate(OrganizationValidation.addMember),
   controller.addMember.bind(controller),
@@ -128,7 +143,6 @@ router.delete(
   controller.removeMember.bind(controller),
 );
 
-// Invitations Management
 router.get(
   '/:id/invitations',
   AuthMiddleware.authenticate,
@@ -141,6 +155,9 @@ router.post(
   '/:id/invitations',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
+  SubscriptionMiddleware.checkMemberLimit,
   AuthMiddleware.authorize('members:create'),
   invitationController.invite.bind(invitationController),
 );
@@ -161,7 +178,6 @@ router.post(
   invitationController.resend.bind(invitationController),
 );
 
-// Global Invitation Routes (Not bound to a specific org ID in path)
 router.post(
   '/invitations/accept',
   AuthMiddleware.authenticate,

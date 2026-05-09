@@ -4,10 +4,25 @@ import { Project } from './project.entity.js';
 import { Task } from './task.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 
+export enum CommentVisibility {
+  INTERNAL = 'INTERNAL',
+  PUBLIC = 'PUBLIC',
+}
+
 @Entity('comments')
 export class Comment extends BaseEntity {
   @Column({ type: 'text' })
   content!: string;
+
+  @Column({
+    type: 'enum',
+    enum: CommentVisibility,
+    default: CommentVisibility.PUBLIC,
+  })
+  visibility!: CommentVisibility;
+
+  @Column({ name: 'is_decision', type: 'boolean', default: false })
+  isDecision!: boolean;
 
   @Column({ type: 'jsonb', nullable: true })
   metadata?: {

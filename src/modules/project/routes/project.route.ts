@@ -1,10 +1,13 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
+import { SubscriptionMiddleware } from '../../../common/middleware/subscription.middleware.js';
 import { upload } from '../../../common/middleware/upload.middleware.js';
 import { ValidateMiddleware } from '../../../common/middleware/validate.middleware.js';
 import { CommentController } from '../controllers/comment.controller.js';
 import { FileController } from '../controllers/file.controller.js';
 import { ProjectController } from '../controllers/project.controller.js';
+import { ProjectMemberController } from '../controllers/project-member.controller.js';
 import { TaskController } from '../controllers/task.controller.js';
 import { SearchController } from '../controllers/search.controller.js';
 
@@ -13,17 +16,39 @@ import {
   updateProjectSchema,
 } from '../validation/project.validation.js';
 
+import { MeetingController } from '../controllers/meeting.controller.js';
+import { InvoiceController } from '../controllers/invoice.controller.js';
+
 const router = Router();
 const controller = new ProjectController();
+const memberController = new ProjectMemberController();
 const fileController = new FileController();
 const taskController = new TaskController();
 const commentController = new CommentController();
 const searchController = new SearchController();
+const meetingController = new MeetingController();
+const invoiceController = new InvoiceController();
+
+// FIX #10: Strict rate limiter for token generation (5 requests per minute per IP)
+const tokenRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    statusCode: 429,
+    message: 'Too many join requests, please slow down.',
+    data: null,
+  },
+});
 
 router.get(
   '/:orgId/projects',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
   AuthMiddleware.authorize('projects:read'),
   controller.list,
 );
@@ -61,6 +86,9 @@ router.post(
   '/:orgId/projects',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
+  SubscriptionMiddleware.checkProjectLimit,
   AuthMiddleware.authorize('projects:manage'),
   ValidateMiddleware.validate(createProjectSchema),
   controller.create,
@@ -70,6 +98,7 @@ router.get(
   '/:orgId/projects/:id',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
   AuthMiddleware.authorize('projects:read'),
   controller.getById,
 );
@@ -78,6 +107,8 @@ router.patch(
   '/:orgId/projects/:id',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
   AuthMiddleware.authorize('projects:manage'),
   ValidateMiddleware.validate(updateProjectSchema),
   controller.update,
@@ -89,6 +120,28 @@ router.delete(
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('projects:manage'),
   controller.delete,
+);
+
+router.post(
+  '/:orgId/projects/:id/archive',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
+  SubscriptionMiddleware.checkArchiveLimit,
+  AuthMiddleware.authorize('projects:manage'),
+  controller.archive,
+);
+
+router.post(
+  '/:orgId/projects/:id/unarchive',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
+  SubscriptionMiddleware.checkRestoreLimit,
+  AuthMiddleware.authorize('projects:manage'),
+  controller.unarchive,
 );
 
 router.get(
@@ -212,11 +265,167 @@ router.post(
   commentController.togglePin,
 );
 
+router.post(
+  '/:orgId/projects/:projectId/comments/:commentId/decision',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  commentController.toggleDecision,
+);
+
 router.get(
   '/:orgId/search',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   searchController.search,
+);
+
+router.get(
+  '/:orgId/projects/:projectId/invoices',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  invoiceController.list,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/invoices',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  invoiceController.create,
+);
+
+router.get(
+  '/:orgId/projects/:projectId/invoices/:invoiceId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  invoiceController.getById,
+);
+
+router.patch(
+  '/:orgId/projects/:projectId/invoices/:invoiceId/status',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  invoiceController.updateStatus,
+);
+
+router.get(
+  '/:orgId/projects/:projectId/members',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  memberController.list,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/members',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  memberController.add,
+);
+
+router.delete(
+  '/:orgId/projects/:projectId/members/:userId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  memberController.remove,
+);
+
+router.delete(
+  '/:orgId/projects/:projectId/leave',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  memberController.leave,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/meetings',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.create,
+);
+
+router.get(
+  '/:orgId/projects/:projectId/meetings',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.list,
+);
+
+router.get(
+  '/:orgId/projects/:projectId/meetings/:meetingId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.getById,
+);
+
+router.patch(
+  '/:orgId/projects/:projectId/meetings/:meetingId/notes',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.updateNotes,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/meetings/:meetingId/token',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  tokenRateLimiter,
+  meetingController.generateToken,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/meetings/:meetingId/end',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.end,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/meetings/:meetingId/leave',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.leave,
+);
+
+// FIX #3: Cancel a scheduled meeting
+router.delete(
+  '/:orgId/projects/:projectId/meetings/:meetingId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.cancel,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/meetings/:meetingId/record',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.startRecording,
+);
+
+// FIX #16: Include meetingId in the stop recording route so the controller can persist the URL
+router.post(
+  '/:orgId/projects/:projectId/meetings/:meetingId/record/:egressId/stop',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  meetingController.stopRecording,
 );
 
 export default router;

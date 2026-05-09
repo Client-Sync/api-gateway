@@ -144,7 +144,6 @@ export class StripeService extends BaseService {
         (session as any).customer_metadata?.organizationId;
 
       if (!orgId) {
-        // As a last resort, try to get it from the subscription itself
         const stripeSubId = session.subscription as string;
         if (stripeSubId) {
           this.logger.info(`Checking subscription ${stripeSubId} for metadata`);

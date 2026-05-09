@@ -19,6 +19,8 @@ import organizationRoutes from './modules/organization/routes/organization.route
 import stripeRoutes from './modules/organization/routes/stripe.route.js';
 import projectRoutes from './modules/project/routes/project.route.js';
 import userRoutes from './modules/user/routes/user.route.js';
+import adminRoutes from './modules/admin/routes/admin.route.js';
+import supportRoutes from './modules/support/routes/support.route.js';
 
 const app = express();
 
@@ -85,6 +87,8 @@ app.use(`${API_PREFIX}/organizations`, organizationRoutes);
 app.use(`${API_PREFIX}/organizations`, projectRoutes);
 app.use(`${API_PREFIX}/organizations`, notificationRoutes);
 app.use(`${API_PREFIX}/organizations`, activityRoutes);
+app.use(`${API_PREFIX}/admin`, adminRoutes);
+app.use(`${API_PREFIX}/support`, supportRoutes);
 
 app.use((_req, _res, next) => {
   next(new AppError('Route not found', 404));

@@ -70,12 +70,10 @@ export class RoleService {
       if (data.name) role.name = data.name;
       if (data.description) role.description = data.description;
 
-      // Increment version for cache busting
       role.version += 1;
       await manager.save(role);
 
       if (data.permissions) {
-        // Replace permissions
         await manager.delete(RolePermission, { roleId });
         const perms = data.permissions.map((p: string) =>
           manager.create(RolePermission, {
@@ -103,12 +101,10 @@ export class RoleService {
       throw new AppError('System roles cannot be deleted', 403);
 
     return AppDataSource.transaction(async (manager) => {
-      // If users are assigned, reassign them to fallback or default
       const usersWithRole = await manager.find(UserRole, { where: { roleId } });
 
       if (usersWithRole.length > 0) {
         if (!fallbackRoleId) {
-          // Find default 'Member' role for the org
           const defaultRole = await manager.findOne(Role, {
             where: { name: 'Member', isSystem: true },
           });
@@ -127,9 +123,6 @@ export class RoleService {
     });
   }
 
-  /**
-   * Seeds default roles for a new organization
-   */
   async seedDefaultRoles(orgId: string, manager?: any) {
     const defaults = [
       { name: 'Owner', permissions: ['*:*'] },

@@ -5,6 +5,7 @@ import { Logger } from './common/logger/logger.js';
 import { AppDataSource } from './config/data-source.js';
 import { env } from './config/env.js';
 import { initSocket } from './config/socket.js';
+import { seedAdmin } from './common/utils/admin-seeder.js';
 
 class Server {
   private server?: http.Server;
@@ -17,6 +18,8 @@ class Server {
       await AppDataSource.initialize();
 
       Logger.info('Database connected successfully');
+
+      await seedAdmin();
 
       this.server = app.listen(env.port, () => {
         Logger.info(`Server running on port ${env.port} [${env.nodeEnv}]`);

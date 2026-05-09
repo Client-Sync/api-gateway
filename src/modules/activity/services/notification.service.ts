@@ -22,7 +22,6 @@ export class NotificationService extends BaseService {
       const notification = this.repo.create(params);
       const saved = await this.repo.save(notification);
 
-      // Emit real-time notification to the user
       try {
         const io = getIO();
         io.to(`user:${params.userId}`).emit('notification:new', saved);

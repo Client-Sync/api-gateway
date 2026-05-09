@@ -1,4 +1,5 @@
 import { AppDataSource } from '../../../config/data-source.js';
+import { AppError } from '../../../common/exceptions/app-error.js';
 import { Invitation, InvitationStatus } from '../entities/invitation.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
 import { EmailService } from '../../../common/services/email.service.js';
@@ -20,7 +21,6 @@ export class InvitationService extends BaseService {
     role: string;
   }) =>
     this.safeExecute(async () => {
-      // Check if user is already a member
       const userRepo = AppDataSource.getRepository(User);
       const memberRepo = AppDataSource.getRepository(OrganizationMember);
       const existingUser = await userRepo.findOneBy({ email: data.email });
@@ -35,28 +35,24 @@ export class InvitationService extends BaseService {
         }
       }
 
-      // Check if there's already a pending invitation
       const existingInvitation = await this.repo.findOneBy({
         email: data.email,
         organizationId: data.organizationId,
         status: InvitationStatus.PENDING,
       });
       if (existingInvitation) {
-        // Automatically resend instead of throwing error to improve UX
         return this.resend(existingInvitation.id, data.organizationId);
       }
 
-      // Create invitation token
       const token = cryptoUtils.generateToken(32);
       const invitation = this.repo.create({
         ...data,
         token,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       });
 
       const saved = await this.repo.save(invitation);
 
-      // Send email
       const frontendUrl = env.frontendUrl || 'http://localhost:3000';
       const inviteUrl = `${frontendUrl}/auth/accept-invite?token=${token}&email=${encodeURIComponent(data.email)}`;
 
@@ -67,7 +63,6 @@ export class InvitationService extends BaseService {
         existingUser ? existingUser.name : undefined,
       );
 
-      // Create in-app notification for existing users
       if (existingUser) {
         const { NotificationService } =
           await import('../../activity/services/notification.service.js');
@@ -124,13 +119,11 @@ export class InvitationService extends BaseService {
         throw new Error('Invitation has already been accepted');
       }
 
-      // Reset status and expiry
       invitation.status = InvitationStatus.PENDING;
       invitation.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
       await this.repo.save(invitation);
 
-      // Send email
       const frontendUrl = env.frontendUrl || 'http://localhost:3000';
       const inviteUrl = `${frontendUrl}/auth/accept-invite?token=${invitation.token}&email=${encodeURIComponent(invitation.email)}`;
 
@@ -146,7 +139,6 @@ export class InvitationService extends BaseService {
         existingUser ? existingUser.name : undefined,
       );
 
-      // Refresh in-app notification for existing users
       if (existingUser) {
         const { NotificationService } =
           await import('../../activity/services/notification.service.js');
@@ -159,7 +151,6 @@ export class InvitationService extends BaseService {
 
         const notifRepo = AppDataSource.getRepository(Notification);
 
-        // Mark any old TEAM_INVITATION notifications for this org as read/dismissed
         await notifRepo.update(
           {
             userId: existingUser.id,
@@ -197,14 +188,14 @@ export class InvitationService extends BaseService {
         relations: ['organization'],
       });
 
-      if (!invitation) throw new Error('Invalid invitation token');
-      if (invitation.status !== InvitationStatus.PENDING) {
-        throw new Error('Invitation is no longer active');
-      }
-      if (invitation.expiresAt < new Date()) {
+      if (!invitation) throw new AppError('Invalid invitation token', 404);
+
+      if (
+        invitation.status === InvitationStatus.PENDING &&
+        invitation.expiresAt < new Date()
+      ) {
         invitation.status = InvitationStatus.EXPIRED;
         await this.repo.save(invitation);
-        throw new Error('Invitation has expired');
       }
 
       return invitation;
@@ -212,7 +203,6 @@ export class InvitationService extends BaseService {
 
   accept = (token: string, userId: string) =>
     this.safeExecute(async () => {
-      // Get invitation (inline to avoid circular safeExecute)
       const invitation = await this.repo.findOne({
         where: { token },
         relations: ['organization'],
@@ -223,7 +213,6 @@ export class InvitationService extends BaseService {
       if (invitation.expiresAt < new Date())
         throw new Error('Invitation has expired');
 
-      // Verify that the user accepting the invitation is the one who was invited
       const userRepo = AppDataSource.getRepository(User);
       const user = await userRepo.findOneBy({ id: userId });
       if (!user) throw new Error('User not found');
@@ -239,7 +228,6 @@ export class InvitationService extends BaseService {
       await queryRunner.startTransaction();
 
       try {
-        // Create organization member
         const memberRepo =
           queryRunner.manager.getRepository(OrganizationMember);
         const member = memberRepo.create({
@@ -248,7 +236,6 @@ export class InvitationService extends BaseService {
         });
         const savedMember = await memberRepo.save(member);
 
-        // Assign role if it exists
         const roleRepo = queryRunner.manager.getRepository(Role);
         const role = await roleRepo.findOneBy({ name: invitation.role });
 
@@ -263,7 +250,6 @@ export class InvitationService extends BaseService {
           await userRoleRepo.save(userRole);
         }
 
-        // Mark invitation as accepted
         invitation.status = InvitationStatus.ACCEPTED;
         await queryRunner.manager.save(invitation);
 

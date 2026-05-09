@@ -2,9 +2,16 @@ import { Request, Response, NextFunction } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
 import { CommentService } from '../services/comment.service.js';
 import { getIO } from '../../../config/socket.js';
+import { NotificationService } from '../../activity/services/notification.service.js';
+import { NotificationType } from '../../activity/entities/notification.entity.js';
+import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
+import { env } from '../../../config/env.js';
 
 export class CommentController extends BaseController {
-  constructor(private readonly service = new CommentService()) {
+  constructor(
+    private readonly service = new CommentService(),
+    private readonly notificationService = new NotificationService(),
+  ) {
     super();
   }
 
@@ -119,8 +126,20 @@ export class CommentController extends BaseController {
         req.params.projectId,
         req.organizationId!,
       );
-
       return this.sendResponse(res, result, 'Comment pin status toggled');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  toggleDecision = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.toggleDecision(
+        req.params.commentId,
+        req.params.projectId,
+        req.organizationId!,
+      );
+      return this.sendResponse(res, result, 'Comment decision status toggled');
     } catch (err) {
       return next(err);
     }

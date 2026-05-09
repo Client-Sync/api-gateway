@@ -28,10 +28,8 @@ export class OrganizationService extends BaseService {
       return AppDataSource.transaction(async (manager) => {
         const org = await manager.save(manager.create(Organization, data));
 
-        // Seed default roles for the new organization
         await this.roleService.seedDefaultRoles(org.id, manager);
 
-        // Assign 'Owner' role to creator
         const ownerRole = await manager.findOne(Role, {
           where: { organizationId: org.id, name: 'Owner' },
         });
@@ -164,7 +162,6 @@ export class OrganizationService extends BaseService {
       if (!newRole) throw new AppError('Role not found', 404);
 
       return AppDataSource.transaction(async (manager) => {
-        // Handle owner protection logic
         const isCurrentlyOwner = member.roles.some(
           (r) => r.role.name === 'Owner',
         );
@@ -181,8 +178,6 @@ export class OrganizationService extends BaseService {
           }
         }
 
-        // Update UserRole entry (assuming 1 role for now or replacing first)
-        // For ClientSync, we'll replace the first role for simplicity in this migration
         const userRole = await manager.findOne(UserRole, {
           where: {
             userId: member.userId,
@@ -216,7 +211,6 @@ export class OrganizationService extends BaseService {
         throw new AppError('Member not found', 404);
       }
 
-      // Check if last owner
       const isOwner = member.roles.some((r) => r.role.name === 'Owner');
       if (isOwner) {
         const owners = await AppDataSource.getRepository(UserRole).count({
