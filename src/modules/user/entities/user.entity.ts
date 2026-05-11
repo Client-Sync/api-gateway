@@ -35,6 +35,12 @@ export class User extends BaseEntity {
   })
   otpExpiresAt!: Date | null;
 
+  @Column({ type: 'int', default: 0, name: 'otp_attempts', select: false })
+  otpAttempts!: number;
+
+  @Column({ type: 'boolean', default: false, name: 'is_locked' })
+  isLocked!: boolean;
+
   @Column({
     type: 'varchar',
     length: 255,

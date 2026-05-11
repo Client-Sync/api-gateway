@@ -1,8 +1,9 @@
-import { Request, Response, NextFunction } from 'express';
+import { formatISO } from 'date-fns';
+import { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
+import { env } from '../../config/env.js';
 import { AppError } from '../exceptions/app-error.js';
 import { Logger } from '../logger/logger.js';
-import { env } from '../../config/env.js';
 
 export class ErrorMiddleware {
   static handle(
@@ -28,7 +29,7 @@ export class ErrorMiddleware {
         errors: fieldErrors,
         data: null,
         meta: {
-          timestamp: new Date().toISOString(),
+          timestamp: formatISO(new Date()),
           path: req.originalUrl,
         },
       });
@@ -46,7 +47,7 @@ export class ErrorMiddleware {
         message: err.message,
         data: null,
         meta: {
-          timestamp: new Date().toISOString(),
+          timestamp: formatISO(new Date()),
           path: req.originalUrl,
         },
       });
@@ -63,7 +64,7 @@ export class ErrorMiddleware {
       message: env.isProduction ? 'Internal Server Error' : errorMessage,
       data: null,
       meta: {
-        timestamp: new Date().toISOString(),
+        timestamp: formatISO(new Date()),
         path: req.originalUrl,
       },
     });

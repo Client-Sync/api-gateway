@@ -25,8 +25,8 @@ export class AdminService extends BaseService {
       const mrr = activeSubscriptions.reduce((acc, sub) => {
         const planPrices: Record<string, number> = {
           FREE: 0,
-          BASIC: 49,
-          PRO: 99,
+          BASIC: 1.99,
+          PRO: 1.99, // Regional average for viral pricing
           ENTERPRISE: 499,
         };
         return acc + (planPrices[sub.plan] || 0);
@@ -73,5 +73,30 @@ export class AdminService extends BaseService {
         order: { createdAt: 'DESC' },
       });
     }, 'AdminService.getAllOrganizations');
+  }
+
+  async getSupportTickets() {
+    return this.safeExecute(async () => {
+      const { SupportTicket } =
+        await import('../../support/entities/support-ticket.entity.js');
+      return AppDataSource.getRepository(SupportTicket).find({
+        relations: ['user', 'organization'],
+        order: { createdAt: 'DESC' },
+      });
+    }, 'AdminService.getSupportTickets');
+  }
+
+  async resolveTicket(id: string, adminResponse: string) {
+    return this.safeExecute(async () => {
+      const { SupportTicket, TicketStatus } =
+        await import('../../support/entities/support-ticket.entity.js');
+      const repo = AppDataSource.getRepository(SupportTicket);
+      const ticket = await repo.findOne({ where: { id } });
+      if (!ticket) throw new Error('Ticket not found');
+
+      ticket.adminResponse = adminResponse;
+      ticket.status = TicketStatus.RESOLVED;
+      return repo.save(ticket);
+    }, 'AdminService.resolveTicket');
   }
 }

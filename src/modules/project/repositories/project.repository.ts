@@ -31,7 +31,7 @@ export class ProjectRepository {
 
   findAllByOrganizationSlug = async (slug: string) => {
     return this.repo.find({
-      where: { organization: { slug }, isArchived: false },
+      where: { organization: { slug }, isArchived: false, isPrivate: false },
       relations: ['organization'],
       order: { createdAt: 'DESC' },
     });
@@ -39,7 +39,7 @@ export class ProjectRepository {
 
   findBySlugAndId = async (slug: string, id: string) => {
     return this.repo.findOne({
-      where: { id, organization: { slug } },
+      where: { id, organization: { slug }, isPrivate: false },
       relations: ['organization'],
     });
   };
@@ -80,7 +80,23 @@ export class ProjectRepository {
   };
 
   delete = async (id: string, organizationId: string) => {
-    const result = await this.repo.softDelete({ id, organizationId });
-    return result.affected ? result.affected > 0 : false;
+    return AppDataSource.transaction(async (manager) => {
+      // Soft delete all related records
+      const conditions = { projectId: id, organizationId };
+
+      await Promise.all([
+        manager.getRepository('tasks').softDelete(conditions),
+        manager.getRepository('meetings').softDelete(conditions),
+        manager.getRepository('project_files').softDelete(conditions),
+        manager.getRepository('project_members').softDelete(conditions),
+        manager.getRepository('comments').softDelete(conditions),
+        manager.getRepository('invoices').softDelete(conditions),
+      ]);
+
+      const result = await manager
+        .getRepository(Project)
+        .softDelete({ id, organizationId });
+      return result.affected ? result.affected > 0 : false;
+    });
   };
 }

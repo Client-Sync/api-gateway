@@ -14,6 +14,13 @@ export enum SubscriptionStatus {
   CANCELED = 'CANCELED',
   PAST_DUE = 'PAST_DUE',
   INCOMPLETE = 'INCOMPLETE',
+  TRIALING = 'TRIALING',
+  PAUSED = 'PAUSED',
+}
+
+export enum SubscriptionCadence {
+  MONTHLY = 'MONTHLY',
+  YEARLY = 'YEARLY',
 }
 
 @Entity('subscriptions')
@@ -50,6 +57,22 @@ export class Subscription extends BaseEntity {
 
   @Column({ type: 'timestamp', name: 'current_period_end', nullable: true })
   currentPeriodEnd?: Date;
+
+  @Column({
+    type: 'enum',
+    enum: SubscriptionCadence,
+    default: SubscriptionCadence.MONTHLY,
+  })
+  cadence!: SubscriptionCadence;
+
+  @Column({ type: 'int', default: 1 })
+  quantity!: number;
+
+  @Column({ type: 'varchar', length: 10, default: 'US' })
+  countryCode!: string;
+
+  @Column({ type: 'boolean', name: 'cancel_at_period_end', default: false })
+  cancelAtPeriodEnd!: boolean;
 
   @Column({ name: 'organization_id', type: 'uuid' })
   organizationId!: string;

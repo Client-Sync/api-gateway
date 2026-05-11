@@ -216,4 +216,58 @@ export class EmailService {
       );
     }
   }
+
+  async sendBillingNotification(
+    email: string,
+    subject: string,
+    title: string,
+    message: string,
+    buttonText?: string,
+    buttonUrl?: string,
+  ) {
+    try {
+      const html = await this.renderTemplate('billing-notification', {
+        title,
+        message,
+        buttonText,
+        buttonUrl,
+      });
+      const mailOptions = {
+        from: env.smtp.from || '"ClientSync" <noreply@clientsync.app>',
+        to: email,
+        subject,
+        html,
+      };
+
+      await this.transporter.sendMail(mailOptions);
+      this.logger.info(`Billing notification email sent to ${email}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to send billing notification to ${email}`,
+        error,
+      );
+    }
+  }
+
+  async sendPaymentFailedEmail(email: string) {
+    return this.sendBillingNotification(
+      email,
+      'Action Required: Payment Failed',
+      'Payment Failed',
+      'We were unable to process your recent subscription payment. Your workspace has been placed in a grace period. Please update your payment method to avoid losing access.',
+      'Update Billing',
+      `${env.frontendUrl}/dashboard/billing`,
+    );
+  }
+
+  async sendTrialEndingEmail(email: string, daysLeft: number) {
+    return this.sendBillingNotification(
+      email,
+      'Your Trial is Ending Soon',
+      'Trial Ending Soon',
+      `Your Professional trial ends in ${daysLeft} days. Upgrade now to keep your premium features and unlimited access.`,
+      'Upgrade Now',
+      `${env.frontendUrl}/dashboard/billing`,
+    );
+  }
 }

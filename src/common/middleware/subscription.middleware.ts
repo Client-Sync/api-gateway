@@ -9,38 +9,43 @@ import { AppError } from '../exceptions/app-error.js';
 import { Project } from '../../modules/project/entities/project.entity.js';
 import { OrganizationMember } from '../../modules/organization/entities/organization-member.entity.js';
 
-export const PLAN_LIMITS: Record<
-  SubscriptionPlan,
-  {
-    maxActiveProjects: number;
-    maxArchivedProjects: number;
-    maxMembers: number;
-    features: string[];
-  }
-> = {
+import { BILLING_CONFIG } from '../../config/billing.config.js';
+
+export const PLAN_LIMITS = {
   [SubscriptionPlan.FREE]: {
-    maxActiveProjects: 3,
-    maxArchivedProjects: 2,
-    maxMembers: 2,
-    features: [],
+    maxActiveProjects:
+      BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_PROJECTS,
+    maxArchivedProjects: 5,
+    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_MEMBERS,
+    features: [] as string[],
   },
   [SubscriptionPlan.BASIC]: {
-    maxActiveProjects: 10,
-    maxArchivedProjects: 5,
-    maxMembers: 5,
-    features: ['private-projects'],
+    maxActiveProjects: 15,
+    maxArchivedProjects: 10,
+    maxMembers: 10,
+    features: ['private-projects', 'meetings'],
   },
   [SubscriptionPlan.PRO]: {
-    maxActiveProjects: 999999,
-    maxArchivedProjects: 20,
-    maxMembers: 20,
-    features: ['private-projects', 'audit-logs'],
+    maxActiveProjects: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_PROJECTS,
+    maxArchivedProjects: 999999,
+    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_MEMBERS,
+    features: [
+      'private-projects',
+      'audit-logs',
+      'meetings',
+      'priority-support',
+    ],
   },
   [SubscriptionPlan.ENTERPRISE]: {
     maxActiveProjects: 999999,
     maxArchivedProjects: 999999,
     maxMembers: 999999,
-    features: ['private-projects', 'audit-logs', 'priority-support'],
+    features: [
+      'private-projects',
+      'audit-logs',
+      'priority-support',
+      'meetings',
+    ],
   },
 };
 

@@ -42,6 +42,8 @@ export class AuthRepository {
       .createQueryBuilder('user')
       .addSelect('user.verificationOtp')
       .addSelect('user.otpExpiresAt')
+      .addSelect('user.otpAttempts')
+      .addSelect('user.isLocked')
       .where('user.email = :email', { email })
       .andWhere('user.deletedAt IS NULL')
       .getOne();

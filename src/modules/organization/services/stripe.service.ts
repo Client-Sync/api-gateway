@@ -6,7 +6,18 @@ import {
   Subscription,
   SubscriptionPlan,
   SubscriptionStatus,
+  SubscriptionCadence,
 } from '../entities/subscription.entity.js';
+import { BILLING_CONFIG } from '../../../config/billing.config.js';
+import {
+  getCountryCode,
+  isRegionalMarket,
+} from '../../../common/utils/geo.utils.js';
+import { Request } from 'express';
+import { EmailService } from '../../../common/services/email.service.js';
+import { NotificationService } from '../../activity/services/notification.service.js';
+import { OrganizationRepository } from '../repositories/organization.repository.js';
+import { NotificationType } from '../../activity/entities/notification.entity.js';
 
 export class StripeService extends BaseService {
   private stripe: Stripe;
@@ -25,47 +36,54 @@ export class StripeService extends BaseService {
     organizationId: string,
     plan: SubscriptionPlan,
     userEmail: string,
+    req: Request,
+    cadence: SubscriptionCadence = SubscriptionCadence.MONTHLY,
   ) {
     this.logger.info(
-      `Creating checkout session for org: ${organizationId}, plan: ${plan}`,
+      `Creating checkout session for org: ${organizationId}, plan: ${plan}, cadence: ${cadence}`,
     );
-    let priceId =
-      plan === SubscriptionPlan.PRO
-        ? env.stripe.proPriceId
-        : env.stripe.basicPriceId;
 
-    if (priceId.startsWith('prod_')) {
-      const prices = await this.stripe.prices.list({
-        product: priceId,
-        active: true,
-        limit: 1,
-      });
-      if (prices.data.length > 0) {
-        priceId = prices.data[0].id;
-      } else {
-        throw new Error(`No active price found for product ${priceId}`);
-      }
-    }
+    const countryCode = getCountryCode(req);
+    const useRegional = isRegionalMarket(countryCode);
+
+    const priceGroup = useRegional
+      ? BILLING_CONFIG.PRICES.REGIONAL_BD
+      : BILLING_CONFIG.PRICES.GLOBAL;
+    const priceId =
+      cadence === SubscriptionCadence.YEARLY
+        ? priceGroup.YEARLY.priceId
+        : priceGroup.MONTHLY.priceId;
+
+    // Get current member count for initial quantity
+    const memberRepo = AppDataSource.getRepository('organization_members');
+    const memberCount = await memberRepo.count({ where: { organizationId } });
+    const quantity = Math.max(1, memberCount);
 
     const session = await this.stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: [
         {
           price: priceId,
-          quantity: 1,
+          quantity: quantity,
         },
       ],
       mode: 'subscription',
+      allow_promotion_codes: true,
+      subscription_data: {
+        trial_period_days: BILLING_CONFIG.TRIAL_DAYS,
+        metadata: {
+          organizationId,
+          cadence,
+          countryCode,
+        },
+      },
       success_url: `${env.frontendUrl}/dashboard/billing?success=true`,
       cancel_url: `${env.frontendUrl}/dashboard/billing?canceled=true`,
       customer_email: userEmail,
       metadata: {
         organizationId,
-      },
-      subscription_data: {
-        metadata: {
-          organizationId,
-        },
+        cadence,
+        countryCode,
       },
     });
 
@@ -127,8 +145,74 @@ export class StripeService extends BaseService {
         await this.updateSubscriptionFromStripe(subscription);
         break;
       }
+      case 'invoice.payment_succeeded': {
+        const invoice = event.data.object as Stripe.Invoice;
+        this.logger.info(`Payment succeeded for invoice: ${invoice.id}`);
+        break;
+      }
+      case 'invoice.payment_failed': {
+        const invoice = event.data.object as Stripe.Invoice;
+        this.logger.warn(`Payment failed for invoice: ${invoice.id}`);
+        await this.handlePaymentFailure(invoice);
+        break;
+      }
+      case 'customer.subscription.trial_will_end': {
+        const subscription = event.data.object as Stripe.Subscription;
+        this.logger.info(
+          `Trial ending soon for subscription: ${subscription.id}`,
+        );
+        await this.handleTrialEnding(subscription);
+        break;
+      }
       default:
         this.logger.info(`Unhandled event type: ${event.type}`);
+    }
+  }
+
+  private async handlePaymentFailure(invoice: Stripe.Invoice) {
+    const stripeSubId = invoice.subscription as string;
+    if (!stripeSubId) return;
+
+    const sub = await this.subRepo.findOne({
+      where: { stripeSubscriptionId: stripeSubId },
+    });
+    if (sub) {
+      sub.status = SubscriptionStatus.PAST_DUE;
+      await this.subRepo.save(sub);
+
+      // Notify Owner
+      const orgRepo = new OrganizationRepository();
+      const owner = await orgRepo.findOwner(sub.organizationId);
+
+      if (owner?.user) {
+        const emailService = new EmailService();
+        const notificationService = new NotificationService();
+
+        await emailService.sendPaymentFailedEmail(owner.user.email);
+        await notificationService.create({
+          userId: owner.userId,
+          organizationId: sub.organizationId,
+          type: NotificationType.SYSTEM,
+          message:
+            'Your recent payment failed. Please update your billing info to avoid workspace freezing.',
+          data: { invoiceId: invoice.id },
+        });
+      }
+    }
+  }
+
+  private async handleTrialEnding(stripeSub: Stripe.Subscription) {
+    const sub = await this.subRepo.findOne({
+      where: { stripeSubscriptionId: stripeSub.id },
+    });
+    if (sub) {
+      const orgRepo = new OrganizationRepository();
+      const owner = await orgRepo.findOwner(sub.organizationId);
+
+      if (owner?.user) {
+        const emailService = new EmailService();
+        await emailService.sendTrialEndingEmail(owner.user.email, 3);
+      }
     }
   }
 
@@ -203,12 +287,53 @@ export class StripeService extends BaseService {
 
     sub.stripeCustomerId = stripeCustomerId;
     sub.stripeSubscriptionId = stripeSub.id;
-    sub.status = SubscriptionStatus.ACTIVE;
+    sub.status = stripeSub.status.toUpperCase() as SubscriptionStatus;
     sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
     sub.plan = plan;
+    sub.cadence =
+      (stripeSub.metadata?.cadence as SubscriptionCadence) ||
+      SubscriptionCadence.MONTHLY;
+    sub.countryCode = stripeSub.metadata?.countryCode || 'US';
+    sub.quantity = stripeSub.items.data[0].quantity || 1;
 
     await this.subRepo.save(sub);
     this.logger.info(`Subscription saved successfully for org: ${orgId}`);
+  }
+
+  async syncQuantity(organizationId: string) {
+    const sub = await this.subRepo.findOne({ where: { organizationId } });
+    if (
+      !sub?.stripeSubscriptionId ||
+      sub.status !== SubscriptionStatus.ACTIVE
+    ) {
+      return;
+    }
+
+    const memberRepo = AppDataSource.getRepository('organization_members');
+    const count = await memberRepo.count({ where: { organizationId } });
+    const newQuantity = Math.max(1, count);
+
+    if (sub.quantity !== newQuantity) {
+      this.logger.info(
+        `Syncing quantity for org ${organizationId}: ${sub.quantity} -> ${newQuantity}`,
+      );
+
+      const stripeSub = await this.stripe.subscriptions.retrieve(
+        sub.stripeSubscriptionId,
+      );
+      await this.stripe.subscriptions.update(sub.stripeSubscriptionId, {
+        items: [
+          {
+            id: stripeSub.items.data[0].id,
+            quantity: newQuantity,
+          },
+        ],
+        proration_behavior: 'always_invoice', // Charge/Credit immediately
+      });
+
+      sub.quantity = newQuantity;
+      await this.subRepo.save(sub);
+    }
   }
 
   private async updateSubscriptionFromStripe(stripeSub: Stripe.Subscription) {
@@ -223,6 +348,27 @@ export class StripeService extends BaseService {
           : SubscriptionStatus.CANCELED;
       sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
       await this.subRepo.save(sub);
+    }
+  }
+
+  async cancelSubscription(organizationId: string) {
+    const sub = await this.subRepo.findOne({
+      where: { organizationId },
+    });
+
+    if (sub?.stripeSubscriptionId) {
+      try {
+        await this.stripe.subscriptions.cancel(sub.stripeSubscriptionId);
+        this.logger.info(
+          `Canceled Stripe subscription for org: ${organizationId}`,
+        );
+      } catch (err) {
+        this.logger.error(
+          `Failed to cancel Stripe subscription for org: ${organizationId}`,
+          err,
+        );
+        // Continue anyway to allow organization deletion
+      }
     }
   }
 }

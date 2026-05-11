@@ -9,11 +9,13 @@ export class StripeController extends BaseController {
 
   createSession = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { plan } = req.body;
+      const { plan, cadence } = req.body;
       const url = await this.service.createCheckoutSession(
         req.organizationId!,
         plan,
         req.user!.email,
+        req,
+        cadence,
       );
       return this.sendResponse(res, { url }, 'Checkout session created');
     } catch (err) {

@@ -8,6 +8,13 @@ import { AuthRepository } from '../repositories/auth.repository.js';
 import { EmailService } from '../../../common/services/email.service.js';
 import { InvitationService } from '../../organization/services/invitation.service.js';
 import { OrganizationService } from '../../organization/services/organization.service.js';
+import {
+  addMinutes,
+  addHours,
+  addDays,
+  isBefore,
+  differenceInDays,
+} from 'date-fns';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -69,8 +76,14 @@ export class AuthService extends BaseService {
 
           await this.authRepo.updateUser(user.id, { isEmailVerified: true });
           user.isEmailVerified = true;
-        } catch (error) {
+        } catch (error: any) {
           this.logger.error('Failed to accept invitation', error);
+          // CRITICAL: If a token was provided but is invalid, we must abort or at least inform the user.
+          // Since the user is already created, we should ideally delete them or throw here so they know.
+          throw new AppError(
+            `Invitation Error: ${error.message || 'Invalid token'}`,
+            400,
+          );
         }
       } else {
         const orgService = new OrganizationService();
@@ -86,8 +99,7 @@ export class AuthService extends BaseService {
 
       if (!user.isEmailVerified) {
         const otp = this.generateOtp();
-        const otpExpiresAt = new Date();
-        otpExpiresAt.setMinutes(otpExpiresAt.getMinutes() + 15);
+        const otpExpiresAt = addMinutes(new Date(), 15);
 
         await this.authRepo.updateUser(user.id, {
           verificationOtp: otp,
@@ -168,11 +180,33 @@ export class AuthService extends BaseService {
         throw new AppError('Email already verified', 400);
       }
 
+      if (user.isLocked) {
+        throw new AppError(
+          'Account is locked due to too many failed attempts. Please resend a new code.',
+          403,
+        );
+      }
+
       if (user.verificationOtp !== data.otp) {
+        const attempts = (user.otpAttempts || 0) + 1;
+        const isLocked = attempts >= 5;
+
+        await this.authRepo.updateUser(user.id, {
+          otpAttempts: attempts,
+          isLocked,
+        });
+
+        if (isLocked) {
+          throw new AppError(
+            'Account locked due to too many failed attempts. Please resend a new code.',
+            403,
+          );
+        }
+
         throw new AppError('Invalid verification code', 400);
       }
 
-      if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
+      if (!user.otpExpiresAt || isBefore(user.otpExpiresAt, new Date())) {
         throw new AppError('Verification code expired', 400);
       }
 
@@ -180,6 +214,8 @@ export class AuthService extends BaseService {
         isEmailVerified: true,
         verificationOtp: null,
         otpExpiresAt: null,
+        otpAttempts: 0,
+        isLocked: false,
       });
 
       const tokens = await this.generateTokens(
@@ -218,12 +254,13 @@ export class AuthService extends BaseService {
       }
 
       const otp = this.generateOtp();
-      const otpExpiresAt = new Date();
-      otpExpiresAt.setMinutes(otpExpiresAt.getMinutes() + 15);
+      const otpExpiresAt = addMinutes(new Date(), 15);
 
       await this.authRepo.updateUser(user.id, {
         verificationOtp: otp,
         otpExpiresAt,
+        otpAttempts: 0,
+        isLocked: false,
       });
 
       await this.emailService.sendVerificationEmail(user.email, otp);
@@ -242,8 +279,7 @@ export class AuthService extends BaseService {
       }
 
       const token = this.generateToken();
-      const resetPasswordExpiresAt = new Date();
-      resetPasswordExpiresAt.setHours(resetPasswordExpiresAt.getHours() + 1);
+      const resetPasswordExpiresAt = addHours(new Date(), 1);
 
       await this.authRepo.updateUser(user.id, {
         resetPasswordToken: token,
@@ -267,7 +303,7 @@ export class AuthService extends BaseService {
 
       if (
         !user.resetPasswordExpiresAt ||
-        user.resetPasswordExpiresAt < new Date()
+        isBefore(user.resetPasswordExpiresAt, new Date())
       ) {
         throw new AppError('Reset token has expired', 400);
       }
@@ -303,8 +339,7 @@ export class AuthService extends BaseService {
       }
 
       const isRememberMe =
-        storedToken.expiresAt.getTime() - new Date().getTime() >
-        24 * 60 * 60 * 1000;
+        differenceInDays(storedToken.expiresAt, new Date()) >= 1;
 
       await this.authRepo.revokeRefreshToken(storedToken.id);
 
@@ -370,12 +405,9 @@ export class AuthService extends BaseService {
       expiresIn: env.jwt.refreshExpiresIn as jwt.SignOptions['expiresIn'],
     });
 
-    const expiresAt = new Date();
-    if (rememberMe) {
-      expiresAt.setDate(expiresAt.getDate() + 30);
-    } else {
-      expiresAt.setHours(expiresAt.getHours() + 24);
-    }
+    const expiresAt = rememberMe
+      ? addDays(new Date(), 30)
+      : addHours(new Date(), 24);
 
     await this.authRepo.createRefreshToken({
       token: refreshToken,

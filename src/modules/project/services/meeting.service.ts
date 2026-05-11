@@ -1,28 +1,29 @@
-import { AppDataSource } from '../../../config/data-source.js';
-import { Meeting, MeetingStatus } from '../entities/meeting.entity.js';
-import { Project } from '../entities/project.entity.js';
-import { ProjectMember } from '../entities/project-member.entity.js';
-import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
-import { BaseService } from '../../../common/base/base.service.js';
-import { AppError } from '../../../common/exceptions/app-error.js';
-import { env } from '../../../config/env.js';
-import { SubscriptionPlan } from '../../organization/entities/subscription.entity.js';
+import { randomUUID } from 'crypto';
+import { differenceInMinutes, format, formatISO } from 'date-fns';
 import {
   AccessToken,
-  RoomServiceClient,
   EgressClient,
   EncodedFileOutput,
+  RoomServiceClient,
   S3Upload,
 } from 'livekit-server-sdk';
-import { randomUUID } from 'crypto';
-import { NotificationService } from '../../activity/services/notification.service.js';
+import { BaseService } from '../../../common/base/base.service.js';
+import { AppError } from '../../../common/exceptions/app-error.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { env } from '../../../config/env.js';
 import { NotificationType } from '../../activity/entities/notification.entity.js';
-import { CommentService } from './comment.service.js';
+import { NotificationService } from '../../activity/services/notification.service.js';
+import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
+import { SubscriptionPlan } from '../../organization/entities/subscription.entity.js';
 import { CommentVisibility } from '../entities/comment.entity.js';
+import { Meeting, MeetingStatus } from '../entities/meeting.entity.js';
+import { ProjectMember } from '../entities/project-member.entity.js';
+import { Project } from '../entities/project.entity.js';
+import { CommentService } from './comment.service.js';
 
 export const MEETING_DURATION_LIMITS: Record<SubscriptionPlan, number> = {
-  [SubscriptionPlan.FREE]: 40,
-  [SubscriptionPlan.BASIC]: 60,
+  [SubscriptionPlan.FREE]: 30,
+  [SubscriptionPlan.BASIC]: 40,
   [SubscriptionPlan.PRO]: 0,
   [SubscriptionPlan.ENTERPRISE]: 0,
 };
@@ -79,6 +80,9 @@ export class MeetingService extends BaseService {
     plan: SubscriptionPlan;
     invitedUserIds?: string[];
   }) {
+    if (data.invitedUserIds && data.invitedUserIds.length > 50) {
+      throw new AppError('Cannot invite more than 50 users at once', 400);
+    }
     return this.safeExecute(async () => {
       const project = await this.projectRepo.findOneBy({
         id: data.projectId,
@@ -179,11 +183,13 @@ export class MeetingService extends BaseService {
 
       // FIX #9: Guard early joins for scheduled meetings (allow within 5 min window)
       if (meeting.status === MeetingStatus.SCHEDULED && meeting.scheduledAt) {
-        const minutesUntil =
-          (new Date(meeting.scheduledAt).getTime() - Date.now()) / 60000;
+        const minutesUntil = differenceInMinutes(
+          new Date(meeting.scheduledAt),
+          new Date(),
+        );
         if (minutesUntil > 5) {
           throw new AppError(
-            `This meeting is scheduled for ${new Date(meeting.scheduledAt).toLocaleString()}. You can join 5 minutes before it starts.`,
+            `This meeting is scheduled for ${format(new Date(meeting.scheduledAt), 'PPpp')}. You can join 5 minutes before it starts.`,
             400,
           );
         }
@@ -191,9 +197,10 @@ export class MeetingService extends BaseService {
 
       // FIX #4: Enforce duration limit on join AND auto-complete
       if (meeting.durationLimit > 0 && meeting.startedAt) {
-        const elapsedMinutes =
-          (new Date().getTime() - new Date(meeting.startedAt).getTime()) /
-          60000;
+        const elapsedMinutes = differenceInMinutes(
+          new Date(),
+          new Date(meeting.startedAt),
+        );
         if (elapsedMinutes >= meeting.durationLimit) {
           await this.repo.update(meeting.id, {
             status: MeetingStatus.COMPLETED,
@@ -235,9 +242,10 @@ export class MeetingService extends BaseService {
       const durationLimit = meeting.durationLimit;
       let tokenTtl = '4h';
       if (durationLimit > 0 && meeting.startedAt) {
-        const elapsedMinutes =
-          (new Date().getTime() - new Date(meeting.startedAt).getTime()) /
-          60000;
+        const elapsedMinutes = differenceInMinutes(
+          new Date(),
+          new Date(meeting.startedAt),
+        );
         const remainingMinutes = Math.ceil(durationLimit - elapsedMinutes) + 2;
         tokenTtl = `${Math.max(remainingMinutes, 1)}m`;
       } else if (durationLimit > 0) {
@@ -275,13 +283,13 @@ export class MeetingService extends BaseService {
         attendees[existingIndex] = {
           ...attendees[existingIndex],
           leftAt: undefined,
-          joinedAt: new Date().toISOString(),
+          joinedAt: formatISO(new Date()),
         };
       } else {
         attendees.push({
           userId: data.userId,
           name: data.userName,
-          joinedAt: new Date().toISOString(),
+          joinedAt: formatISO(new Date()),
         });
       }
 
@@ -327,7 +335,7 @@ export class MeetingService extends BaseService {
 
       const attendees = (meeting.attendees || []).map((a) => ({
         ...a,
-        leftAt: a.leftAt || new Date().toISOString(),
+        leftAt: a.leftAt || formatISO(new Date()),
       }));
 
       await this.repo.update(meetingId, {
@@ -393,7 +401,7 @@ export class MeetingService extends BaseService {
 
       const attendees = (meeting.attendees || []).map((a) =>
         a.userId === userId && !a.leftAt
-          ? { ...a, leftAt: new Date().toISOString() }
+          ? { ...a, leftAt: formatISO(new Date()) }
           : a,
       );
 
@@ -405,8 +413,10 @@ export class MeetingService extends BaseService {
         meeting.startedAt &&
         meeting.status === MeetingStatus.ONGOING
       ) {
-        const elapsedMinutes =
-          (Date.now() - new Date(meeting.startedAt).getTime()) / 60000;
+        const elapsedMinutes = differenceInMinutes(
+          new Date(),
+          new Date(meeting.startedAt),
+        );
         if (elapsedMinutes >= meeting.durationLimit) {
           updates.status = MeetingStatus.COMPLETED;
           updates.endedAt = new Date();
@@ -526,7 +536,7 @@ export class MeetingService extends BaseService {
           {
             url: recordingUrl,
             duration: durationSeconds,
-            createdAt: new Date().toISOString(),
+            createdAt: formatISO(new Date()),
             egressId,
           },
         ];

@@ -80,4 +80,15 @@ export class OrganizationRepository {
   async removeMember(id: string): Promise<void> {
     await this.memberRepo.softDelete(id);
   }
+
+  async findOwner(organizationId: string): Promise<OrganizationMember | null> {
+    return this.memberRepo.findOne({
+      where: {
+        organizationId,
+        deletedAt: IsNull(),
+        roles: { role: { name: 'Owner' } },
+      },
+      relations: ['user', 'roles', 'roles.role'],
+    });
+  }
 }

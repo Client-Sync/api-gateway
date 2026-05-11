@@ -3,13 +3,16 @@ import http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { Logger } from '../common/logger/logger.js';
 import { env } from './env.js';
+import { AppDataSource } from './data-source.js';
+import { OrganizationMember } from '../modules/organization/entities/organization-member.entity.js';
+import { ProjectMember } from '../modules/project/entities/project-member.entity.js';
 
 let io: SocketIOServer;
 
 export function initSocket(server: http.Server) {
   io = new SocketIOServer(server, {
     cors: {
-      origin: '*',
+      origin: env.cors.origin === '*' ? '*' : env.cors.origin,
       methods: ['GET', 'POST'],
     },
   });
@@ -31,14 +34,33 @@ export function initSocket(server: http.Server) {
   });
 
   io.on('connection', (socket) => {
-    Logger.info(
-      `[Socket] Client connected: ${socket.id} (User ID: ${socket.data.user?.id})`,
-    );
+    const userId = socket.data.user?.id;
+    const isSuperAdmin = socket.data.user?.isSuperAdmin;
 
-    socket.on('join_project', (projectId: string) => {
-      const room = `project:${projectId}`;
-      socket.join(room);
-      Logger.info(`[Socket] ${socket.id} joined room: ${room}`);
+    Logger.info(`[Socket] Client connected: ${socket.id} (User ID: ${userId})`);
+
+    socket.on('join_project', async (projectId: string) => {
+      try {
+        if (!isSuperAdmin) {
+          const projectMemberRepo = AppDataSource.getRepository(ProjectMember);
+          const membership = await projectMemberRepo.findOne({
+            where: { projectId, userId },
+          });
+
+          if (!membership) {
+            Logger.warn(
+              `[Socket] Unauthorized project join attempt: user=${userId} project=${projectId}`,
+            );
+            return;
+          }
+        }
+
+        const room = `project:${projectId}`;
+        socket.join(room);
+        Logger.info(`[Socket] ${socket.id} joined room: ${room}`);
+      } catch (err) {
+        Logger.error(`[Socket] Error joining project room:`, err);
+      }
     });
 
     socket.on('leave_project', (projectId: string) => {
@@ -47,10 +69,28 @@ export function initSocket(server: http.Server) {
       Logger.info(`[Socket] ${socket.id} left room: ${room}`);
     });
 
-    socket.on('join_org', (orgId: string) => {
-      const room = `org:${orgId}`;
-      socket.join(room);
-      Logger.info(`[Socket] ${socket.id} joined room: ${room}`);
+    socket.on('join_org', async (orgId: string) => {
+      try {
+        if (!isSuperAdmin) {
+          const orgMemberRepo = AppDataSource.getRepository(OrganizationMember);
+          const membership = await orgMemberRepo.findOne({
+            where: { organizationId: orgId, userId },
+          });
+
+          if (!membership) {
+            Logger.warn(
+              `[Socket] Unauthorized org join attempt: user=${userId} org=${orgId}`,
+            );
+            return;
+          }
+        }
+
+        const room = `org:${orgId}`;
+        socket.join(room);
+        Logger.info(`[Socket] ${socket.id} joined room: ${room}`);
+      } catch (err) {
+        Logger.error(`[Socket] Error joining org room:`, err);
+      }
     });
 
     socket.on('leave_org', (orgId: string) => {

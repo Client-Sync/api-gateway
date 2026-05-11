@@ -10,8 +10,10 @@ export class SupportService extends BaseService {
 
   async createTicket(data: Partial<SupportTicket>) {
     return this.safeExecute(async () => {
-      const count = await this.ticketRepo.count();
-      const ticketId = `#SUP-${1000 + count + 1}`;
+      // Use a timestamp + random to ensure uniqueness and avoid collisions
+      const timestamp = Date.now().toString().slice(-4);
+      const random = Math.floor(1000 + Math.random() * 9000);
+      const ticketId = `#SUP-${timestamp}-${random}`;
 
       const ticket = this.ticketRepo.create({
         ...data,
@@ -32,19 +34,27 @@ export class SupportService extends BaseService {
     }, 'SupportService.listOrganizationTickets');
   }
 
-  async adminListAllTickets() {
+  async adminListAllTickets(page = 0, limit = 20) {
     return this.safeExecute(async () => {
-      return this.ticketRepo.find({
+      const [tickets, total] = await this.ticketRepo.findAndCount({
         relations: ['user', 'organization'],
         order: { priority: 'DESC', createdAt: 'DESC' },
+        skip: page * limit,
+        take: limit,
       });
+      return { tickets, total, page, limit };
     }, 'SupportService.adminListAllTickets');
   }
 
-  async resolveTicket(id: string, adminResponse: string) {
+  async resolveTicket(
+    id: string,
+    organizationId: string,
+    adminResponse: string,
+  ) {
     return this.safeExecute(async () => {
-      const ticket = await this.ticketRepo.findOneBy({ id });
-      if (!ticket) throw new Error('Ticket not found');
+      // CRITICAL: Ensure the ticket belongs to the organization (unless superadmin, handled in controller)
+      const ticket = await this.ticketRepo.findOneBy({ id, organizationId });
+      if (!ticket) throw new Error('Ticket not found or unauthorized');
 
       ticket.adminResponse = adminResponse;
       ticket.status = TicketStatus.RESOLVED;

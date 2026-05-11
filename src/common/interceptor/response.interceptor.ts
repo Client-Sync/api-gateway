@@ -1,4 +1,5 @@
-import { Request, Response, NextFunction } from 'express';
+import { formatISO } from 'date-fns';
+import { NextFunction, Request, Response } from 'express';
 import { FORMATTED_RESPONSE } from '../base/base.controller.js';
 
 export class ResponseInterceptor {
@@ -21,7 +22,7 @@ export class ResponseInterceptor {
         message: body?.message || 'Request successful',
         data: body?.data ?? body ?? null,
         meta: {
-          timestamp: new Date().toISOString(),
+          timestamp: formatISO(new Date()),
           path: req.originalUrl,
         },
       };

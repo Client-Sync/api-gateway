@@ -49,4 +49,24 @@ export class AdminController extends BaseController {
       next(err);
     }
   };
+
+  listTickets = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.getSupportTickets();
+      return this.sendResponse(res, result, 'All tickets fetched successfully');
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  resolveTicket = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { id } = req.params;
+      const { adminResponse } = req.body;
+      const result = await this.service.resolveTicket(id, adminResponse);
+      return this.sendResponse(res, result, 'Ticket resolved successfully');
+    } catch (err) {
+      next(err);
+    }
+  };
 }

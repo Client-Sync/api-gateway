@@ -8,6 +8,7 @@ import { NotificationService } from '../../activity/services/notification.servic
 import { NotificationType } from '../../activity/entities/notification.entity.js';
 import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
 import { env } from '../../../config/env.js';
+import { sanitize } from '../../../common/utils/sanitize.utils.js';
 
 export class CommentService extends BaseService {
   private repo = AppDataSource.getRepository(Comment);
@@ -85,8 +86,9 @@ export class CommentService extends BaseService {
         throw new Error('Project not found or unauthorized');
       }
 
+      const sanitizedContent = sanitize(content);
       const encryptedContent = cryptoUtils.encrypt(
-        content,
+        sanitizedContent,
         env.encryptionSecret,
       );
 
@@ -115,10 +117,14 @@ export class CommentService extends BaseService {
   async createComment(data: any) {
     return this.safeExecute(async () => {
       const originalContent = data.content;
+      const sanitizedContent = sanitize(originalContent);
       const mentions = await this.extractMentions(originalContent);
       data.mentions = mentions;
 
-      data.content = cryptoUtils.encrypt(originalContent, env.encryptionSecret);
+      data.content = cryptoUtils.encrypt(
+        sanitizedContent,
+        env.encryptionSecret,
+      );
 
       data.visibility = data.visibility || CommentVisibility.PUBLIC;
 
@@ -170,7 +176,11 @@ export class CommentService extends BaseService {
       });
 
       const originalContent = content;
-      comment.content = cryptoUtils.encrypt(content, env.encryptionSecret);
+      const sanitizedContent = sanitize(originalContent);
+      comment.content = cryptoUtils.encrypt(
+        sanitizedContent,
+        env.encryptionSecret,
+      );
       comment.isEdited = true;
       comment.mentions = await this.extractMentions(originalContent);
 

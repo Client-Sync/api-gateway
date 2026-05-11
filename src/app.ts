@@ -1,4 +1,5 @@
 import cors from 'cors';
+import { formatISO } from 'date-fns';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
@@ -13,14 +14,14 @@ import { env } from './config/env.js';
 import { swaggerSpec } from './config/swagger.js';
 import activityRoutes from './modules/activity/routes/activity.route.js';
 import notificationRoutes from './modules/activity/routes/notification.route.js';
+import adminRoutes from './modules/admin/routes/admin.route.js';
 import authRoutes from './modules/auth/routes/auth.route.js';
 import { StripeController } from './modules/organization/controllers/stripe.controller.js';
 import organizationRoutes from './modules/organization/routes/organization.route.js';
 import stripeRoutes from './modules/organization/routes/stripe.route.js';
 import projectRoutes from './modules/project/routes/project.route.js';
-import userRoutes from './modules/user/routes/user.route.js';
-import adminRoutes from './modules/admin/routes/admin.route.js';
 import supportRoutes from './modules/support/routes/support.route.js';
+import userRoutes from './modules/user/routes/user.route.js';
 
 const app = express();
 
@@ -57,7 +58,7 @@ app.use(
 const stripeController = new StripeController();
 app.post(
   `${API_PREFIX}/organizations/webhook`,
-  express.raw({ type: '*/*' }),
+  express.raw({ type: 'application/json' }),
   stripeController.webhook,
 );
 
@@ -72,7 +73,7 @@ app.get('/health', (_req, res) => {
   res.status(200).json({
     status: 'ok',
     uptime: process.uptime(),
-    timestamp: new Date().toISOString(),
+    timestamp: formatISO(new Date()),
   });
 });
 

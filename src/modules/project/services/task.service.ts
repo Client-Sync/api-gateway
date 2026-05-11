@@ -9,6 +9,7 @@ import { User } from '../../user/entities/user.entity.js';
 import { Project } from '../entities/project.entity.js';
 import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
 import { env } from '../../../config/env.js';
+import { sanitize } from '../../../common/utils/sanitize.utils.js';
 
 export class TaskService extends BaseService {
   private repo = AppDataSource.getRepository(Task);
@@ -61,6 +62,18 @@ export class TaskService extends BaseService {
       if (!project) throw new Error('Project not found');
 
       if (data.assigneeId) {
+        const orgMemberRepo = AppDataSource.getRepository('OrganizationMember');
+        const isOrgMember = await orgMemberRepo.findOne({
+          where: {
+            organizationId: data.organizationId,
+            userId: data.assigneeId,
+          },
+        });
+
+        if (!isOrgMember) {
+          throw new Error('Assignee is not a member of this organization');
+        }
+
         if (project.isPrivate) {
           const isProjectMember = await this.projectMemberRepo.findOne({
             where: { projectId: data.projectId, userId: data.assigneeId },
@@ -73,7 +86,7 @@ export class TaskService extends BaseService {
 
       if (data.description) {
         data.description = cryptoUtils.encrypt(
-          data.description,
+          sanitize(data.description),
           env.encryptionSecret,
         );
       }
@@ -142,7 +155,7 @@ export class TaskService extends BaseService {
 
       if (data.description) {
         data.description = cryptoUtils.encrypt(
-          data.description,
+          sanitize(data.description),
           env.encryptionSecret,
         );
       }

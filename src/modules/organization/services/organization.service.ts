@@ -99,6 +99,10 @@ export class OrganizationService extends BaseService {
         throw new AppError('Organization not found', 404);
       }
 
+      const { StripeService } = await import('./stripe.service.js');
+      const stripeService = new StripeService();
+      await stripeService.cancelSubscription(id);
+
       await this.orgRepo.deleteOrg(id);
       this.logger.info(`Organization deleted: ${id}`);
     }, 'OrganizationService.deleteOrganization');
@@ -124,7 +128,7 @@ export class OrganizationService extends BaseService {
         );
       }
 
-      return AppDataSource.transaction(async (manager) => {
+      const member = await AppDataSource.transaction(async (manager) => {
         const member = await manager.save(
           manager.create(OrganizationMember, {
             userId: data.userId,
@@ -143,6 +147,12 @@ export class OrganizationService extends BaseService {
 
         return member;
       });
+
+      const { StripeService } = await import('./stripe.service.js');
+      const stripeService = new StripeService();
+      await stripeService.syncQuantity(organizationId);
+
+      return member;
     }, 'OrganizationService.addMember');
 
   updateMemberRole = (
@@ -230,6 +240,10 @@ export class OrganizationService extends BaseService {
 
       await this.orgRepo.removeMember(memberId);
       this.logger.info(`Member removed: member=${memberId}`);
+
+      const { StripeService } = await import('./stripe.service.js');
+      const stripeService = new StripeService();
+      await stripeService.syncQuantity(member.organizationId);
     }, 'OrganizationService.removeMember');
 
   getOrganizationBySlug = (slug: string) =>

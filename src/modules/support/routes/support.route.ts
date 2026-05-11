@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
 import { upload } from '../../../common/middleware/upload.middleware.js';
+import { validateFileType } from '../../../common/middleware/file-validation.middleware.js';
 import { SupportController } from '../controllers/support.controller.js';
 
 const router = Router();
@@ -12,6 +13,7 @@ router.post(
   AuthMiddleware.requireOrg,
   AuthMiddleware.requireRole('Owner'),
   upload.array('files', 5),
+  validateFileType,
   controller.uploadAttachments,
 );
 

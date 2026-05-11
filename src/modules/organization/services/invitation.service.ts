@@ -9,6 +9,7 @@ import { UserRole } from '../entities/user-role.entity.js';
 import { Role } from '../entities/role.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 import { env } from '../../../config/env.js';
+import { addDays, isBefore } from 'date-fns';
 
 export class InvitationService extends BaseService {
   private repo = AppDataSource.getRepository(Invitation);
@@ -23,6 +24,17 @@ export class InvitationService extends BaseService {
     this.safeExecute(async () => {
       const userRepo = AppDataSource.getRepository(User);
       const memberRepo = AppDataSource.getRepository(OrganizationMember);
+      const roleRepo = AppDataSource.getRepository(Role);
+
+      const roleExists = await roleRepo.findOne({
+        where: { name: data.role, organizationId: data.organizationId },
+      });
+      if (!roleExists) {
+        throw new Error(
+          `Role '${data.role}' does not exist in this organization.`,
+        );
+      }
+
       const existingUser = await userRepo.findOneBy({ email: data.email });
 
       if (existingUser) {
@@ -48,7 +60,7 @@ export class InvitationService extends BaseService {
       const invitation = this.repo.create({
         ...data,
         token,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        expiresAt: addDays(new Date(), 7),
       });
 
       const saved = await this.repo.save(invitation);
@@ -120,7 +132,7 @@ export class InvitationService extends BaseService {
       }
 
       invitation.status = InvitationStatus.PENDING;
-      invitation.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      invitation.expiresAt = addDays(new Date(), 7);
 
       await this.repo.save(invitation);
 
@@ -192,7 +204,7 @@ export class InvitationService extends BaseService {
 
       if (
         invitation.status === InvitationStatus.PENDING &&
-        invitation.expiresAt < new Date()
+        isBefore(invitation.expiresAt, new Date())
       ) {
         invitation.status = InvitationStatus.EXPIRED;
         await this.repo.save(invitation);
@@ -210,7 +222,7 @@ export class InvitationService extends BaseService {
       if (!invitation) throw new Error('Invalid invitation token');
       if (invitation.status !== InvitationStatus.PENDING)
         throw new Error('Invitation no longer active');
-      if (invitation.expiresAt < new Date())
+      if (isBefore(invitation.expiresAt, new Date()))
         throw new Error('Invitation has expired');
 
       const userRepo = AppDataSource.getRepository(User);

@@ -43,7 +43,9 @@ export class SupportController extends BaseController {
 
   adminList = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.adminListAllTickets();
+      const page = parseInt(req.query.page as string) || 0;
+      const limit = parseInt(req.query.limit as string) || 20;
+      const result = await this.service.adminListAllTickets(page, limit);
       return this.sendResponse(
         res,
         result,
@@ -58,7 +60,11 @@ export class SupportController extends BaseController {
     try {
       const { id } = req.params;
       const { adminResponse } = req.body;
-      const result = await this.service.resolveTicket(id, adminResponse);
+      const result = await this.service.resolveTicket(
+        id,
+        req.organizationId!,
+        adminResponse,
+      );
       return this.sendResponse(res, result, 'Ticket resolved successfully');
     } catch (err) {
       next(err);

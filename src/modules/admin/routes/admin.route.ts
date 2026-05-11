@@ -26,4 +26,18 @@ router.get(
   controller.listOrganizations,
 );
 
+router.get(
+  '/support',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.superAdminOnly,
+  controller.listTickets,
+);
+
+router.patch(
+  '/support/:id/resolve',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.superAdminOnly,
+  controller.resolveTicket,
+);
+
 export default router;

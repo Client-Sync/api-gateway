@@ -17,6 +17,7 @@ const envSchema = z.object({
   DB_USER: z.string(),
   DB_PASSWORD: z.string(),
   DB_NAME: z.string(),
+  REDIS_URL: z.string().default('redis://localhost:6379'),
   SEED_DATABASE: z.string().default('false'),
   ENCRYPTION_SECRET: z
     .string()
@@ -88,6 +89,7 @@ export const env = {
     password: config.DB_PASSWORD,
     name: config.DB_NAME,
     seed: config.SEED_DATABASE === 'true',
+    redisUrl: config.REDIS_URL,
   },
 
   cors: {
