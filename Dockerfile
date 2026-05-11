@@ -1,10 +1,10 @@
-# ── Stage 1: Build ─────────────────────────────────────────
-FROM node:20-alpine AS builder
+# Stage 1: Build
+FROM node:20 AS builder
 
 WORKDIR /app
 
 # Install pnpm
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN npm install -g pnpm
 
 # Install dependencies (cached layer)
 COPY package.json pnpm-lock.yaml ./
@@ -14,17 +14,17 @@ RUN pnpm install
 COPY . .
 RUN pnpm build
 
-# ── Stage 2: Production ───────────────────────────────────
-FROM node:20-alpine AS production
+# Stage 2: Production
+FROM node:20 AS production
 
 WORKDIR /app
 
 # Install pnpm
-RUN corepack enable && corepack prepare pnpm@latest --activate
+RUN npm install -g pnpm
 
 # Create non-root user for security
-RUN addgroup -g 1001 -S appgroup && \
-    adduser -S appuser -u 1001 -G appgroup
+RUN groupadd -g 1001 appgroup && \
+    useradd -r -u 1001 -g appgroup appuser
 
 # Install production dependencies only
 COPY package.json pnpm-lock.yaml ./
