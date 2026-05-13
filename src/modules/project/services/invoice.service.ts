@@ -107,6 +107,23 @@ export class InvoiceService extends BaseService {
     }, 'InvoiceService.listByProject');
   }
 
+  async listPublic(slug: string, projectId: string) {
+    return this.safeExecute(async () => {
+      const project = await this.projectRepo.findOne({
+        where: { id: projectId, organization: { slug } },
+      });
+      if (!project) throw new AppError('Project not found', 404);
+
+      return this.repo.find({
+        where: [
+          { projectId, status: InvoiceStatus.SENT },
+          { projectId, status: InvoiceStatus.PAID },
+        ],
+        order: { createdAt: 'DESC' },
+      });
+    }, 'InvoiceService.listPublic');
+  }
+
   async getById(id: string, organizationId: string) {
     return this.safeExecute(async () => {
       const invoice = await this.repo.findOne({

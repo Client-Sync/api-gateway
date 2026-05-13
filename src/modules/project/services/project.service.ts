@@ -90,6 +90,35 @@ export class ProjectService extends BaseService {
     },
   ) =>
     this.safeExecute(async () => {
+      const { AppDataSource } = await import('../../../config/data-source.js');
+      const { BILLING_CONFIG } =
+        await import('../../../config/billing.config.js');
+
+      const sub = await AppDataSource.getRepository('subscriptions').findOne({
+        where: { organizationId: data.organizationId },
+      });
+      const plan =
+        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING'
+          ? (sub as any).plan
+          : 'FREE';
+      const limit =
+        BILLING_CONFIG.LIMITS[plan as keyof typeof BILLING_CONFIG.LIMITS]
+          ?.MAX_PROJECTS || BILLING_CONFIG.LIMITS.FREE.MAX_PROJECTS;
+
+      if (limit !== Infinity) {
+        const currentCount = await AppDataSource.getRepository(
+          'projects',
+        ).count({
+          where: { organizationId: data.organizationId, isArchived: false },
+        });
+        if (currentCount >= limit) {
+          throw new AppError(
+            `Project limit reached for ${plan} plan. Please upgrade to create more projects.`,
+            403,
+          );
+        }
+      }
+
       const project = await this.projectRepo.create({
         ...data,
         status: data.status || ProjectStatus.PLANNED,

@@ -55,4 +55,20 @@ export class Invoice extends BaseEntity {
 
   @Column({ name: 'client_notes', type: 'text', nullable: true })
   clientNotes?: string;
+
+  @Column({
+    name: 'stripe_checkout_session_id',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  stripeCheckoutSessionId?: string;
+
+  @Column({
+    name: 'stripe_payment_intent_id',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  stripePaymentIntentId?: string;
 }

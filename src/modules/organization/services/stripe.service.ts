@@ -107,10 +107,112 @@ export class StripeService extends BaseService {
     return session.url;
   }
 
+  async createConnectAccount(organizationId: string) {
+    const orgRepo = new OrganizationRepository();
+    const org = await orgRepo.findOrgById(organizationId);
+    if (!org) throw new Error('Organization not found');
+
+    let accountId = org.stripeAccountId;
+
+    if (!accountId) {
+      const account = await this.stripe.accounts.create({
+        type: 'standard',
+      });
+      accountId = account.id;
+      await AppDataSource.getRepository('organizations').update(
+        organizationId,
+        {
+          stripe_account_id: accountId,
+          stripe_connect_status: 'PENDING',
+        },
+      );
+    }
+
+    const accountLink = await this.stripe.accountLinks.create({
+      account: accountId,
+      refresh_url: `${env.frontendUrl}/dashboard/settings?stripe=refresh`,
+      return_url: `${env.frontendUrl}/dashboard/settings?stripe=return`,
+      type: 'account_onboarding',
+    });
+
+    return accountLink.url;
+  }
+
+  async createClientInvoiceCheckout(invoiceId: string, slug: string) {
+    const invoice: any = await AppDataSource.getRepository('invoices').findOne({
+      where: { id: invoiceId, organization: { slug } },
+      relations: ['organization', 'project'],
+    });
+
+    if (!invoice) throw new Error('Invoice not found');
+    if (!invoice.organization.stripeAccountId) {
+      throw new Error('Organization is not connected to Stripe');
+    }
+
+    const amountInCents = Math.round(Number(invoice.amount) * 100);
+
+    const session = await this.stripe.checkout.sessions.create(
+      {
+        payment_method_types: ['card'],
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              product_data: {
+                name: `Invoice ${invoice.invoiceNumber}`,
+                description: `Project: ${invoice.project.name}`,
+              },
+              unit_amount: amountInCents,
+            },
+            quantity: 1,
+          },
+        ],
+        mode: 'payment',
+        success_url: `${env.frontendUrl}/portal/${slug}/project/${invoice.projectId}?invoice_success=true`,
+        cancel_url: `${env.frontendUrl}/portal/${slug}/project/${invoice.projectId}?invoice_canceled=true`,
+        metadata: {
+          invoiceId: invoice.id,
+          organizationId: invoice.organizationId,
+        },
+      },
+      {
+        stripeAccount: invoice.organization.stripeAccountId,
+      },
+    );
+
+    invoice.stripeCheckoutSessionId = session.id;
+    await AppDataSource.getRepository('invoices').save(invoice);
+
+    return session.url;
+  }
+
   async getSubscription(organizationId: string) {
     return this.subRepo.findOne({
       where: { organizationId },
     });
+  }
+
+  async getBillingHistory(organizationId: string) {
+    const sub = await this.subRepo.findOne({ where: { organizationId } });
+    if (!sub?.stripeCustomerId) {
+      return [];
+    }
+
+    const invoices = await this.stripe.invoices.list({
+      customer: sub.stripeCustomerId,
+      limit: 100,
+    });
+
+    return invoices.data.map((invoice) => ({
+      id: invoice.id,
+      amountPaid: invoice.amount_paid / 100,
+      currency: invoice.currency,
+      status: invoice.status,
+      created: new Date(invoice.created * 1000).toISOString(),
+      pdfUrl: invoice.invoice_pdf,
+      hostedUrl: invoice.hosted_invoice_url,
+      number: invoice.number,
+    }));
   }
 
   async handleWebhook(body: any, signature: string) {
@@ -127,6 +229,15 @@ export class StripeService extends BaseService {
         `Webhook signature verification failed: ${err.message}`,
       );
       throw new Error(`Webhook Error: ${err.message}`);
+    }
+
+    const eventRepo = AppDataSource.getRepository('StripeEvent');
+    const existingEvent = await eventRepo.findOne({ where: { id: event.id } });
+    if (existingEvent) {
+      this.logger.info(
+        `Webhook event already processed (idempotent skip): ${event.id}`,
+      );
+      return;
     }
 
     this.logger.info(`Received Stripe event: ${event.type}`);
@@ -167,6 +278,8 @@ export class StripeService extends BaseService {
       default:
         this.logger.info(`Unhandled event type: ${event.type}`);
     }
+
+    await eventRepo.save(eventRepo.create({ id: event.id, type: event.type }));
   }
 
   private async handlePaymentFailure(invoice: Stripe.Invoice) {
@@ -267,11 +380,16 @@ export class StripeService extends BaseService {
     stripeSub: Stripe.Subscription,
     stripeCustomerId: string,
   ) {
-    const plan =
-      stripeSub.items.data[0].price.id === env.stripe.proPriceId ||
-      stripeSub.items.data[0].price.product === env.stripe.proPriceId
-        ? SubscriptionPlan.PRO
-        : SubscriptionPlan.BASIC;
+    const activePriceIds = new Set([
+      env.stripe.globalMonthlyPriceId,
+      env.stripe.globalYearlyPriceId,
+      env.stripe.bdMonthlyPriceId,
+      env.stripe.bdYearlyPriceId,
+    ]);
+    const priceId = stripeSub.items.data[0].price.id;
+    const plan = activePriceIds.has(priceId)
+      ? SubscriptionPlan.PRO
+      : SubscriptionPlan.BASIC;
 
     this.logger.info(`Calculated plan: ${plan}`);
 
@@ -342,11 +460,30 @@ export class StripeService extends BaseService {
     });
 
     if (sub) {
+      const activePriceIds = new Set([
+        env.stripe.globalMonthlyPriceId,
+        env.stripe.globalYearlyPriceId,
+        env.stripe.bdMonthlyPriceId,
+        env.stripe.bdYearlyPriceId,
+      ]);
+      const priceId = stripeSub.items.data[0].price.id;
+      const plan = activePriceIds.has(priceId)
+        ? SubscriptionPlan.PRO
+        : SubscriptionPlan.BASIC;
+
       sub.status =
-        stripeSub.status === 'active'
+        stripeSub.status === 'active' || stripeSub.status === 'trialing'
           ? SubscriptionStatus.ACTIVE
           : SubscriptionStatus.CANCELED;
       sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+      sub.plan = plan;
+      sub.quantity = stripeSub.items.data[0].quantity || sub.quantity;
+      sub.cancelAtPeriodEnd = stripeSub.cancel_at_period_end;
+
+      if (stripeSub.metadata?.cadence) {
+        sub.cadence = stripeSub.metadata.cadence as SubscriptionCadence;
+      }
+
       await this.subRepo.save(sub);
     }
   }

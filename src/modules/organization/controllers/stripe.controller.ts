@@ -36,10 +36,60 @@ export class StripeController extends BaseController {
     }
   };
 
+  createConnectAccount = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const url = await this.service.createConnectAccount(req.organizationId!);
+      return this.sendResponse(res, { url }, 'Connect account session created');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  createClientInvoiceCheckout = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { invoiceId, slug } = req.params;
+      const url = await this.service.createClientInvoiceCheckout(
+        invoiceId,
+        slug,
+      );
+      return this.sendResponse(res, { url }, 'Client checkout session created');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   getSubscription = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const { getCountryCode } =
+        await import('../../../common/utils/geo.utils.js');
       const result = await this.service.getSubscription(req.organizationId!);
-      return this.sendResponse(res, result, 'Subscription retrieved');
+      const detectedCountry = getCountryCode(req);
+
+      const data = result
+        ? { ...result, detectedCountry }
+        : { detectedCountry };
+      return this.sendResponse(res, data, 'Subscription retrieved');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  getBillingHistory = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const result = await this.service.getBillingHistory(req.organizationId!);
+      return this.sendResponse(res, result, 'Billing history retrieved');
     } catch (err) {
       return next(err);
     }

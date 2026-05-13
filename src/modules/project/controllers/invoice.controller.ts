@@ -36,6 +36,18 @@ export class InvoiceController extends BaseController {
     }
   };
 
+  listPublic = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.listPublic(
+        req.params.slug,
+        req.params.projectId,
+      );
+      return this.sendResponse(res, result, 'Public invoices fetched');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   getById = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getById(

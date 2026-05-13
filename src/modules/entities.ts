@@ -8,6 +8,7 @@ import { Organization } from './organization/entities/organization.entity.js';
 import { RolePermission } from './organization/entities/role-permission.entity.js';
 import { Role } from './organization/entities/role.entity.js';
 import { Subscription } from './organization/entities/subscription.entity.js';
+import { StripeEvent } from './organization/entities/stripe-event.entity.js';
 import { UserRole } from './organization/entities/user-role.entity.js';
 import { Comment } from './project/entities/comment.entity.js';
 import { Invoice } from './project/entities/invoice.entity.js';
@@ -30,6 +31,7 @@ export const entities = [
   RolePermission,
   Role,
   Subscription,
+  StripeEvent,
   UserRole,
   Comment,
   Invoice,

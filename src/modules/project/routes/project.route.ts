@@ -23,6 +23,7 @@ import {
   mutationRateLimiter,
   authRateLimiter,
 } from '../../../common/middleware/rate-limiter.middleware.js';
+import { StripeController } from '../../organization/controllers/stripe.controller.js';
 
 const router = Router();
 const controller = new ProjectController();
@@ -33,6 +34,7 @@ const commentController = new CommentController();
 const searchController = new SearchController();
 const meetingController = new MeetingController();
 const invoiceController = new InvoiceController();
+const stripeController = new StripeController();
 
 // FIX #10: Strict rate limiter for token generation (5 requests per minute per IP)
 const tokenRateLimiter = rateLimit({
@@ -61,6 +63,18 @@ router.get(
 router.get('/public/:slug/projects', controller.listPublic);
 
 router.get('/public/:slug/projects/:id', controller.getPublicById);
+
+router.post(
+  '/public/:slug/projects/:projectId/invoices/:invoiceId/pay',
+  mutationRateLimiter,
+  stripeController.createClientInvoiceCheckout,
+);
+
+router.get(
+  '/public/:slug/projects/:projectId/invoices',
+  mutationRateLimiter,
+  invoiceController.listPublic,
+);
 
 router.get(
   '/public/:slug/projects/:projectId/tasks',

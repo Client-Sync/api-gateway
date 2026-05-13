@@ -23,6 +23,22 @@ export class Organization extends BaseEntity {
   })
   themeColor!: string;
 
+  @Column({
+    name: 'stripe_account_id',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  stripeAccountId?: string;
+
+  @Column({
+    name: 'stripe_connect_status',
+    type: 'varchar',
+    length: 50,
+    default: 'PENDING',
+  })
+  stripeConnectStatus!: string;
+
   @OneToOne('Subscription', 'organization')
   subscription!: any;
 }

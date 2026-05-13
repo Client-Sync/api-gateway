@@ -117,6 +117,34 @@ export class OrganizationService extends BaseService {
     data: { userId: string; roleId: string },
   ) =>
     this.safeExecute(async () => {
+      const { BILLING_CONFIG } =
+        await import('../../../config/billing.config.js');
+
+      const sub = await AppDataSource.getRepository('subscriptions').findOne({
+        where: { organizationId },
+      });
+      const plan =
+        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING'
+          ? (sub as any).plan
+          : 'FREE';
+      const limit =
+        BILLING_CONFIG.LIMITS[plan as keyof typeof BILLING_CONFIG.LIMITS]
+          ?.MAX_MEMBERS || BILLING_CONFIG.LIMITS.FREE.MAX_MEMBERS;
+
+      if (limit !== Infinity) {
+        const currentCount = await AppDataSource.getRepository(
+          'organization_members',
+        ).count({
+          where: { organizationId },
+        });
+        if (currentCount >= limit) {
+          throw new AppError(
+            `Member limit reached for ${plan} plan. Please upgrade to add more members.`,
+            403,
+          );
+        }
+      }
+
       const existing = await this.orgRepo.findMember(
         data.userId,
         organizationId,

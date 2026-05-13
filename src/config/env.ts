@@ -35,8 +35,14 @@ const envSchema = z.object({
 
   STRIPE_SECRET_KEY: z.string().default('sk_test_placeholder'),
   STRIPE_WEBHOOK_SECRET: z.string().default('whsec_placeholder'),
-  STRIPE_BASIC_PRICE_ID: z.string().default('price_placeholder_basic'),
-  STRIPE_PRO_PRICE_ID: z.string().default('price_placeholder_pro'),
+  STRIPE_GLOBAL_MONTHLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_global_mo'),
+  STRIPE_GLOBAL_YEARLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_global_yr'),
+  STRIPE_BD_MONTHLY_PRICE_ID: z.string().default('price_placeholder_bd_mo'),
+  STRIPE_BD_YEARLY_PRICE_ID: z.string().default('price_placeholder_bd_yr'),
   FRONTEND_URL: z.string().default('http://localhost:3000'),
 
   SMTP_HOST: z.string().optional(),
@@ -111,8 +117,10 @@ export const env = {
   stripe: {
     secretKey: config.STRIPE_SECRET_KEY,
     webhookSecret: config.STRIPE_WEBHOOK_SECRET,
-    basicPriceId: config.STRIPE_BASIC_PRICE_ID,
-    proPriceId: config.STRIPE_PRO_PRICE_ID,
+    globalMonthlyPriceId: config.STRIPE_GLOBAL_MONTHLY_PRICE_ID,
+    globalYearlyPriceId: config.STRIPE_GLOBAL_YEARLY_PRICE_ID,
+    bdMonthlyPriceId: config.STRIPE_BD_MONTHLY_PRICE_ID,
+    bdYearlyPriceId: config.STRIPE_BD_YEARLY_PRICE_ID,
   },
 
   smtp: {
