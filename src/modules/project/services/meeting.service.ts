@@ -15,11 +15,10 @@ import { NotificationType } from '../../activity/entities/notification.entity.js
 import { NotificationService } from '../../activity/services/notification.service.js';
 import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
 import { SubscriptionPlan } from '../../organization/entities/subscription.entity.js';
-import { CommentVisibility } from '../entities/comment.entity.js';
 import { Meeting, MeetingStatus } from '../entities/meeting.entity.js';
 import { ProjectMember } from '../entities/project-member.entity.js';
 import { Project } from '../entities/project.entity.js';
-import { CommentService } from './comment.service.js';
+import { ActivityService } from '../../activity/services/activity.service.js';
 
 export const MEETING_DURATION_LIMITS: Record<SubscriptionPlan, number> = {
   [SubscriptionPlan.FREE]: 30,
@@ -34,7 +33,7 @@ export class MeetingService extends BaseService {
   private memberRepo = AppDataSource.getRepository(ProjectMember);
   private orgMemberRepo = AppDataSource.getRepository(OrganizationMember);
   private notificationService = new NotificationService();
-  private commentService = new CommentService();
+  private activityService = new ActivityService();
 
   private getRoomClient() {
     return new RoomServiceClient(
@@ -111,6 +110,20 @@ export class MeetingService extends BaseService {
       });
 
       const saved = await this.repo.save(meeting);
+
+      await this.activityService.log({
+        organizationId: data.organizationId,
+        userId: data.createdBy,
+        action: 'MEETING_CREATED',
+        resourceType: 'PROJECT',
+        resourceId: data.projectId,
+        metadata: {
+          meetingId: saved.id,
+          title: saved.title,
+          scheduledAt: saved.scheduledAt,
+        },
+      });
+
       await this.notifyProjectMembers(
         data.projectId,
         data.createdBy,
@@ -121,15 +134,6 @@ export class MeetingService extends BaseService {
         data.scheduledAt,
         data.invitedUserIds,
       );
-
-      await this.commentService.createComment({
-        projectId: data.projectId,
-        organizationId: data.organizationId,
-        userId: data.createdBy,
-        content: `🎥 **A new meeting has been scheduled/started**: [${data.title}](/dashboard/projects/${data.projectId}?tab=meetings&meetingId=${saved.id})`,
-        visibility: CommentVisibility.PUBLIC,
-        metadata: { isSystemMessage: true, meetingId: saved.id },
-      });
 
       return saved;
     }, 'MeetingService.createMeeting');
@@ -217,6 +221,7 @@ export class MeetingService extends BaseService {
       const isMember = await this.memberRepo.findOneBy({
         projectId: meeting.projectId,
         userId: data.userId,
+        organizationId: data.organizationId,
       });
 
       if (!isMember) {
@@ -295,6 +300,15 @@ export class MeetingService extends BaseService {
 
       await this.repo.update(meeting.id, { attendees });
 
+      await this.activityService.log({
+        organizationId: data.organizationId,
+        userId: data.userId,
+        action: 'MEETING_JOINED',
+        resourceType: 'PROJECT',
+        resourceId: meeting.projectId,
+        metadata: { meetingId: meeting.id, title: meeting.title },
+      });
+
       return {
         token,
         roomName: meeting.roomName,
@@ -344,6 +358,15 @@ export class MeetingService extends BaseService {
         attendees,
       });
 
+      await this.activityService.log({
+        organizationId,
+        userId,
+        action: 'MEETING_ENDED',
+        resourceType: 'PROJECT',
+        resourceId: meeting.projectId,
+        metadata: { meetingId, title: meeting.title },
+      });
+
       return { success: true };
     }, 'MeetingService.endMeeting');
   }
@@ -383,6 +406,16 @@ export class MeetingService extends BaseService {
       }
 
       await this.repo.update(meetingId, { status: MeetingStatus.CANCELLED });
+
+      await this.activityService.log({
+        organizationId,
+        userId,
+        action: 'MEETING_CANCELLED',
+        resourceType: 'PROJECT',
+        resourceId: meeting.projectId,
+        metadata: { meetingId, title: meeting.title },
+      });
+
       return { success: true };
     }, 'MeetingService.cancelMeeting');
   }
@@ -424,6 +457,16 @@ export class MeetingService extends BaseService {
       }
 
       await this.repo.update(meetingId, updates);
+
+      await this.activityService.log({
+        organizationId,
+        userId,
+        action: 'MEETING_LEFT',
+        resourceType: 'PROJECT',
+        resourceId: meeting.projectId,
+        metadata: { meetingId, title: meeting.title },
+      });
+
       return { success: true };
     }, 'MeetingService.leaveMeeting');
   }
@@ -587,7 +630,9 @@ export class MeetingService extends BaseService {
     scheduledAt?: Date,
     invitedUserIds?: string[],
   ) {
-    const members = await this.memberRepo.find({ where: { projectId } });
+    const members = await this.memberRepo.find({
+      where: { projectId, organizationId },
+    });
 
     const targets =
       invitedUserIds && invitedUserIds.length > 0

@@ -1,9 +1,12 @@
-import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Organization } from '../../organization/entities/organization.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 
 @Entity('activity_logs')
+@Index(['organizationId', 'createdAt'])
+@Index(['userId', 'createdAt'])
+@Index(['resourceType', 'createdAt'])
 export class ActivityLog extends BaseEntity {
   @Column({ name: 'organization_id', type: 'uuid' })
   organizationId!: string;
@@ -30,4 +33,22 @@ export class ActivityLog extends BaseEntity {
 
   @Column({ type: 'jsonb', nullable: true })
   metadata?: any;
+
+  @Column({ name: 'ip_address', type: 'varchar', length: 45, nullable: true })
+  ipAddress?: string;
+
+  @Column({ name: 'user_agent', type: 'text', nullable: true })
+  userAgent?: string;
+
+  @Column({ name: 'before_state', type: 'jsonb', nullable: true })
+  beforeState?: any;
+
+  @Column({ name: 'after_state', type: 'jsonb', nullable: true })
+  afterState?: any;
+
+  @Column({ type: 'varchar', length: 20, default: 'SUCCESS' })
+  status!: 'SUCCESS' | 'FAILURE' | 'WARNING';
+
+  @Column({ name: 'log_hash', type: 'varchar', length: 64, nullable: true })
+  logHash?: string;
 }

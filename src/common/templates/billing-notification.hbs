@@ -1,16 +1,19 @@
-<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-  <h2 style="color: #3b82f6;">{{title}}</h2>
-  <p style="font-size: 16px; color: #374151; line-height: 1.5;">
+<div style='font-family: sans-serif; max-width: 600px; margin: 0 auto;'>
+  <h2 style='color: #3b82f6;'>{{title}}</h2>
+  <p style='font-size: 16px; color: #374151; line-height: 1.5;'>
     {{message}}
   </p>
   {{#if buttonUrl}}
-  <div style="margin-top: 30px;">
-    <a href="{{buttonUrl}}" style="background-color: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">
-      {{buttonText}}
-    </a>
-  </div>
+    <div style='margin-top: 30px;'>
+      <a
+        href='{{buttonUrl}}'
+        style='background-color: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;'
+      >
+        {{buttonText}}
+      </a>
+    </div>
   {{/if}}
-  <p style="margin-top: 30px; font-size: 14px; color: #6b7280;">
+  <p style='margin-top: 30px; font-size: 14px; color: #6b7280;'>
     If you have any questions, please reply to this email.
   </p>
 </div>

@@ -1,5 +1,6 @@
 import { AppDataSource } from '../../../config/data-source.js';
 import { Task, TaskStatus } from '../entities/task.entity.js';
+import { In } from 'typeorm';
 import { BaseService } from '../../../common/base/base.service.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
 import { NotificationService } from '../../activity/services/notification.service.js';
@@ -10,6 +11,9 @@ import { Project } from '../entities/project.entity.js';
 import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
 import { env } from '../../../config/env.js';
 import { sanitize } from '../../../common/utils/sanitize.utils.js';
+import { TaskHistoryService } from './task-history.service.js';
+import { AutomationService } from './automation.service.js';
+import { getIO } from '../../../config/socket.js';
 
 export class TaskService extends BaseService {
   private repo = AppDataSource.getRepository(Task);
@@ -20,18 +24,217 @@ export class TaskService extends BaseService {
   private projectRepo = AppDataSource.getRepository(Project);
   private projectMemberRepo = AppDataSource.getRepository('ProjectMember');
 
-  async listByProject(projectId: string, organizationId: string) {
-    const tasks = await this.repo.find({
-      where: { projectId, organizationId },
-      relations: ['assignee'],
-      order: { createdAt: 'DESC' },
+  async listByProject(
+    projectId: string,
+    organizationId: string,
+    filters: any = {},
+  ) {
+    const page = parseInt(filters.page, 10) || 0;
+    const limit = Math.min(parseInt(filters.limit, 10) || 50, 200);
+
+    const qb = this.repo
+      .createQueryBuilder('task')
+      .leftJoinAndSelect('task.assignee', 'assignee')
+      .where('task.projectId = :projectId', { projectId })
+      .andWhere('task.organizationId = :organizationId', { organizationId });
+
+    // Filter parentTaskId (by default show only top-level unless parentTaskId or includeSubtasks is explicitly requested)
+    if (filters.parentTaskId) {
+      qb.andWhere('task.parentTaskId = :parentTaskId', {
+        parentTaskId: filters.parentTaskId,
+      });
+    } else if (
+      filters.includeSubtasks !== 'true' &&
+      filters.includeSubtasks !== true
+    ) {
+      qb.andWhere('task.parentTaskId IS NULL');
+    }
+
+    if (filters.status) {
+      const statuses = Array.isArray(filters.status)
+        ? filters.status
+        : [filters.status];
+      qb.andWhere('task.status IN (:...statuses)', { statuses });
+    }
+
+    if (filters.priority) {
+      const priorities = Array.isArray(filters.priority)
+        ? filters.priority
+        : [filters.priority];
+      qb.andWhere('task.priority IN (:...priorities)', { priorities });
+    }
+
+    if (filters.taskType) {
+      const taskTypes = Array.isArray(filters.taskType)
+        ? filters.taskType
+        : [filters.taskType];
+      qb.andWhere('task.taskType IN (:...taskTypes)', { taskTypes });
+    }
+
+    if (filters.assigneeId) {
+      if (filters.assigneeId === 'null' || filters.assigneeId === 'none') {
+        qb.andWhere('task.assigneeId IS NULL');
+      } else {
+        // Since assigneeIds is a simple-array (stored as text with comma separation in DB),
+        // we can filter using LIKE or position search. For safety with uuids, we do:
+        qb.andWhere(
+          '(task.assigneeId = :assigneeId OR task.assigneeIds LIKE :assigneeIdLike)',
+          {
+            assigneeId: filters.assigneeId,
+            assigneeIdLike: `%${filters.assigneeId}%`,
+          },
+        );
+      }
+    }
+
+    if (filters.sprintId) {
+      qb.andWhere('task.sprintId = :sprintId', { sprintId: filters.sprintId });
+    }
+
+    if (filters.isArchived !== undefined) {
+      const isArchived =
+        filters.isArchived === 'true' || filters.isArchived === true;
+      qb.andWhere('task.isArchived = :isArchived', { isArchived });
+    } else {
+      qb.andWhere('task.isArchived = false');
+    }
+
+    if (filters.search) {
+      qb.andWhere('(task.name ILIKE :search OR task.taskKey ILIKE :search)', {
+        search: `%${filters.search}%`,
+      });
+    }
+
+    // Sorting
+    const allowedSortFields = [
+      'createdAt',
+      'dueDate',
+      'priority',
+      'name',
+      'sortOrder',
+      'taskKey',
+    ];
+    const sortBy = allowedSortFields.includes(filters.sortBy)
+      ? filters.sortBy
+      : 'sortOrder';
+    const sortOrder = filters.sortOrder === 'DESC' ? 'DESC' : 'ASC';
+
+    qb.orderBy(`task.${sortBy}`, sortOrder);
+
+    // Pagination
+    qb.skip(page * limit).take(limit);
+
+    const [tasks, total] = await qb.getManyAndCount();
+
+    // Fetch all assignees for all tasks to populate 'assignees' array
+    const allAssigneeIds = Array.from(
+      new Set(tasks.flatMap((t) => t.assigneeIds || []).filter((id) => !!id)),
+    );
+
+    let usersMap: Record<string, User> = {};
+    if (allAssigneeIds.length > 0) {
+      const users = await this.userRepo.find({
+        where: { id: In(allAssigneeIds) },
+        select: ['id', 'name', 'email', 'avatarUrl'],
+      });
+      usersMap = users.reduce(
+        (acc, user) => {
+          acc[user.id] = user;
+          return acc;
+        },
+        {} as Record<string, User>,
+      );
+    }
+
+    const decryptedTasks = tasks.map((task) => {
+      const taskAssigneeIds = task.assigneeIds || [];
+      const assignees = taskAssigneeIds
+        .map((id) => usersMap[id])
+        .filter((u) => !!u);
+
+      return {
+        ...task,
+        description: task.description
+          ? cryptoUtils.decrypt(task.description, env.encryptionSecret)
+          : task.description,
+        assignees,
+      };
     });
-    return tasks.map((task) => ({
-      ...task,
-      description: task.description
-        ? cryptoUtils.decrypt(task.description, env.encryptionSecret)
-        : task.description,
-    }));
+
+    return { tasks: decryptedTasks, total, page, limit };
+  }
+
+  async getTaskById(id: string, organizationId: string) {
+    const task = await this.repo.findOne({
+      where: { id, organizationId },
+      relations: [
+        'assignee',
+        'subtasks',
+        'subtasks.assignee',
+        'parentTask',
+        'project',
+      ],
+    });
+    if (!task) throw new Error('Task not found');
+    if (task.description) {
+      task.description = cryptoUtils.decrypt(
+        task.description,
+        env.encryptionSecret,
+      );
+    }
+    if (task.subtasks) {
+      task.subtasks = task.subtasks.map((subtask) => {
+        if (subtask.description) {
+          subtask.description = cryptoUtils.decrypt(
+            subtask.description,
+            env.encryptionSecret,
+          );
+        }
+        return subtask;
+      });
+    }
+
+    // Fetch assignees for task and subtasks
+    const taskAssigneeIds = task.assigneeIds || [];
+    const subtaskAssigneeIds =
+      task.subtasks?.flatMap((s) => s.assigneeIds || []) || [];
+    const allIds = Array.from(
+      new Set([...taskAssigneeIds, ...subtaskAssigneeIds]),
+    ).filter(Boolean);
+
+    if (allIds.length > 0) {
+      const users = await this.userRepo.find({
+        where: { id: In(allIds) },
+        select: ['id', 'name', 'email', 'avatarUrl'],
+      });
+      const usersMap = users.reduce(
+        (acc, u) => {
+          acc[u.id] = u;
+          return acc;
+        },
+        {} as Record<string, User>,
+      );
+
+      task.assignees = taskAssigneeIds
+        .map((id) => usersMap[id])
+        .filter(Boolean);
+      if (task.subtasks) {
+        task.subtasks.forEach((subtask) => {
+          subtask.assignees = (subtask.assigneeIds || [])
+            .map((id) => usersMap[id])
+            .filter(Boolean);
+        });
+      }
+    } else {
+      task.assignees = [];
+      if (task.subtasks) {
+        task.subtasks.forEach((subtask) => {
+          subtask.assignees = [];
+        });
+      }
+    }
+
+    return task;
   }
 
   async listPublicByProject(projectId: string, slug: string) {
@@ -61,7 +264,45 @@ export class TaskService extends BaseService {
       });
       if (!project) throw new Error('Project not found');
 
-      if (data.assigneeId) {
+      if (data.assigneeIds && data.assigneeIds.length > 0) {
+        const assigneeIds = Array.isArray(data.assigneeIds)
+          ? data.assigneeIds
+          : [data.assigneeIds];
+        data.assigneeIds = assigneeIds;
+        data.assigneeId = assigneeIds[0] || null;
+
+        const orgMemberRepo = AppDataSource.getRepository('OrganizationMember');
+        for (const uid of assigneeIds) {
+          const isOrgMember = await orgMemberRepo.findOne({
+            where: {
+              organizationId: data.organizationId,
+              userId: uid,
+            },
+          });
+
+          if (!isOrgMember) {
+            throw new Error(
+              `Assignee ${uid} is not a member of this organization`,
+            );
+          }
+
+          if (project.isPrivate) {
+            const isProjectMember = await this.projectMemberRepo.findOne({
+              where: {
+                projectId: data.projectId,
+                userId: uid,
+                organizationId: data.organizationId,
+              },
+            });
+            if (!isProjectMember) {
+              throw new Error(
+                `Assignee ${uid} is not a member of this private project`,
+              );
+            }
+          }
+        }
+      } else if (data.assigneeId) {
+        data.assigneeIds = [data.assigneeId];
         const orgMemberRepo = AppDataSource.getRepository('OrganizationMember');
         const isOrgMember = await orgMemberRepo.findOne({
           where: {
@@ -76,7 +317,11 @@ export class TaskService extends BaseService {
 
         if (project.isPrivate) {
           const isProjectMember = await this.projectMemberRepo.findOne({
-            where: { projectId: data.projectId, userId: data.assigneeId },
+            where: {
+              projectId: data.projectId,
+              userId: data.assigneeId,
+              organizationId: data.organizationId,
+            },
           });
           if (!isProjectMember) {
             throw new Error('Assignee is not a member of this private project');
@@ -91,8 +336,42 @@ export class TaskService extends BaseService {
         );
       }
 
+      // Generate task number, key and sort order
+      const projectKey =
+        project.projectKey ||
+        project.name
+          .substring(0, 3)
+          .toUpperCase()
+          .replace(/[^A-Z]/g, '') ||
+        'TSK';
+      const maxTaskQuery = await this.repo
+        .createQueryBuilder('task')
+        .select('MAX(task.task_number)', 'maxNum')
+        .addSelect('MAX(task.sort_order)', 'maxSort')
+        .where('task.project_id = :projectId', { projectId: data.projectId })
+        .getRawOne();
+
+      const taskNumber = (parseInt(maxTaskQuery?.maxNum, 10) || 0) + 1;
+      const sortOrder = (parseInt(maxTaskQuery?.maxSort, 10) || 0) + 1000; // Increment by 1000 to allow spacing for reordering
+
+      data.taskNumber = taskNumber;
+      data.taskKey = `${projectKey}-${taskNumber}`;
+      if (data.sortOrder === undefined) {
+        data.sortOrder = sortOrder;
+      }
+
       const task = this.repo.create(data);
       const saved = await this.repo.save(task);
+
+      // Run status changed automations on creation
+      const automationService = new AutomationService();
+      const finalSaved = await automationService.runAutomations(
+        'STATUS_CHANGED',
+        saved as unknown as Task,
+        null,
+        data.organizationId,
+        data.createdBy,
+      );
 
       await this.activityService.log({
         organizationId: data.organizationId,
@@ -100,22 +379,31 @@ export class TaskService extends BaseService {
         action: 'TASK_CREATED',
         resourceType: 'PROJECT',
         resourceId: data.projectId,
-        metadata: { taskName: (saved as unknown as Task).name },
+        metadata: { taskName: finalSaved.name },
       });
 
-      if (data.assigneeId) {
+      const notifyUserIds =
+        finalSaved.assigneeIds && finalSaved.assigneeIds.length > 0
+          ? finalSaved.assigneeIds
+          : finalSaved.assigneeId
+            ? [finalSaved.assigneeId]
+            : [];
+
+      for (const uid of notifyUserIds) {
         await this.notificationService.create({
-          userId: data.assigneeId,
+          userId: uid,
           organizationId: data.organizationId,
           type: NotificationType.TASK_ASSIGNED,
-          message: `You have been assigned a new task: ${(saved as unknown as Task).name}`,
+          message: `You have been assigned a new task: ${finalSaved.name}`,
           data: {
             projectId: data.projectId,
-            taskId: (saved as unknown as Task).id,
+            taskId: finalSaved.id,
           },
         });
 
-        const assignee = await this.userRepo.findOneBy({ id: data.assigneeId });
+        const assignee = await this.userRepo.findOneBy({
+          id: uid,
+        });
         const project = await this.projectRepo.findOneBy({
           id: data.projectId,
         });
@@ -124,32 +412,164 @@ export class TaskService extends BaseService {
           await this.emailService.sendTaskAssignedEmail(
             assignee.email,
             assignee.name,
-            (saved as unknown as Task).name,
+            finalSaved.name,
             project.name,
           );
         }
       }
 
-      return saved;
+      getIO()
+        .to(`project:${finalSaved.projectId}`)
+        .emit('task:created', finalSaved);
+
+      return finalSaved;
     }, 'TaskService.createTask');
   }
 
-  async updateTask(id: string, organizationId: string, data: any) {
+  async updateTask(
+    id: string,
+    organizationId: string,
+    data: any,
+    userId?: string,
+  ) {
     return this.safeExecute(async () => {
       const task = await this.repo.findOne({ where: { id, organizationId } });
       if (!task) throw new Error('Task not found');
 
-      if (data.assigneeId && data.assigneeId !== task.assigneeId) {
+      if (data.assigneeIds) {
+        const assigneeIds = Array.isArray(data.assigneeIds)
+          ? data.assigneeIds
+          : [data.assigneeIds];
+        data.assigneeIds = assigneeIds;
+        data.assigneeId = assigneeIds[0] || null;
+
+        const orgMemberRepo = AppDataSource.getRepository('OrganizationMember');
+        const project = await this.projectRepo.findOneBy({
+          id: task.projectId,
+        });
+
+        for (const uid of assigneeIds) {
+          const isOrgMember = await orgMemberRepo.findOne({
+            where: {
+              organizationId,
+              userId: uid,
+            },
+          });
+          if (!isOrgMember) {
+            throw new Error(
+              `Assignee ${uid} is not a member of this organization`,
+            );
+          }
+
+          if (project?.isPrivate) {
+            const isProjectMember = await this.projectMemberRepo.findOne({
+              where: {
+                projectId: task.projectId,
+                userId: uid,
+                organizationId,
+              },
+            });
+            if (!isProjectMember) {
+              throw new Error(
+                `Assignee ${uid} is not a member of this private project`,
+              );
+            }
+          }
+        }
+      } else if (data.assigneeId && data.assigneeId !== task.assigneeId) {
+        data.assigneeIds = [data.assigneeId];
         const project = await this.projectRepo.findOneBy({
           id: task.projectId,
         });
         if (project?.isPrivate) {
           const isProjectMember = await this.projectMemberRepo.findOne({
-            where: { projectId: task.projectId, userId: data.assigneeId },
+            where: {
+              projectId: task.projectId,
+              userId: data.assigneeId,
+              organizationId,
+            },
           });
           if (!isProjectMember) {
             throw new Error('Assignee is not a member of this private project');
           }
+        }
+      }
+
+      // Track history
+      const historyService = new TaskHistoryService();
+      const fieldsToTrack = [
+        'name',
+        'status',
+        'priority',
+        'taskType',
+        'assigneeId',
+        'assigneeIds',
+        'estimatedHours',
+        'storyPoints',
+        'dueDate',
+        'startDate',
+        'isArchived',
+      ];
+
+      for (const field of fieldsToTrack) {
+        if (data[field] !== undefined) {
+          const oldVal = (task as any)[field];
+          const newVal = data[field];
+
+          // Normalize values for comparison
+          let oldCompare = oldVal;
+          let newCompare = newVal;
+
+          if (oldVal instanceof Date) {
+            oldCompare = oldVal.toISOString();
+          }
+          if (newVal instanceof Date) {
+            newCompare = newVal.toISOString();
+          } else if (newVal && (field === 'dueDate' || field === 'startDate')) {
+            newCompare = new Date(newVal).toISOString();
+          }
+
+          if (oldCompare !== newCompare) {
+            await historyService.create({
+              taskId: task.id,
+              userId,
+              field,
+              oldValue:
+                oldVal !== null && oldVal !== undefined
+                  ? String(oldVal)
+                  : undefined,
+              newValue:
+                newVal !== null && newVal !== undefined
+                  ? String(newVal)
+                  : undefined,
+              organizationId,
+            });
+          }
+        }
+      }
+
+      if (data.description !== undefined) {
+        const oldDesc = task.description
+          ? cryptoUtils.decrypt(task.description, env.encryptionSecret)
+          : '';
+        const newDesc = data.description || '';
+        if (oldDesc !== newDesc) {
+          await historyService.create({
+            taskId: task.id,
+            userId,
+            field: 'description',
+            oldValue: oldDesc
+              ? oldDesc.length > 60
+                ? oldDesc.substring(0, 60) + '...'
+                : oldDesc
+              : undefined,
+            newValue: newDesc
+              ? newDesc.length > 60
+                ? newDesc.substring(0, 60) + '...'
+                : newDesc
+              : undefined,
+            organizationId,
+          });
         }
       }
 
@@ -171,7 +591,49 @@ export class TaskService extends BaseService {
           env.encryptionSecret,
         );
       }
-      return updated;
+
+      let finalTask: Task | null = updated;
+      if (updated) {
+        const automationService = new AutomationService();
+        if (data.status !== undefined && data.status !== task.status) {
+          finalTask = await automationService.runAutomations(
+            'STATUS_CHANGED',
+            finalTask as Task,
+            task,
+            organizationId,
+            userId,
+          );
+        }
+        if (
+          data.assigneeId !== undefined &&
+          data.assigneeId !== task.assigneeId
+        ) {
+          finalTask = await automationService.runAutomations(
+            'ASSIGNEE_CHANGED',
+            finalTask as Task,
+            task,
+            organizationId,
+            userId,
+          );
+        }
+        if (data.priority !== undefined && data.priority !== task.priority) {
+          finalTask = await automationService.runAutomations(
+            'PRIORITY_CHANGED',
+            finalTask as Task,
+            task,
+            organizationId,
+            userId,
+          );
+        }
+      }
+
+      if (finalTask) {
+        getIO()
+          .to(`project:${finalTask.projectId}`)
+          .emit('task:updated', finalTask);
+      }
+
+      return finalTask;
     }, 'TaskService.updateTask');
   }
 
@@ -203,6 +665,10 @@ export class TaskService extends BaseService {
           message: `Your task "${task.name}" has been approved`,
           data: { projectId: task.projectId, taskId: id },
         });
+      }
+
+      if (task) {
+        getIO().to(`project:${task.projectId}`).emit('task:updated', task);
       }
 
       return task;
@@ -258,6 +724,10 @@ export class TaskService extends BaseService {
         });
       }
 
+      if (task) {
+        getIO().to(`project:${projectId}`).emit('task:updated', task);
+      }
+
       return task;
     }, 'TaskService.approvePublicTask');
   }
@@ -279,7 +749,11 @@ export class TaskService extends BaseService {
         resourceId: id,
       });
 
-      return this.repo.findOne({ where: { id, organizationId } });
+      const task = await this.repo.findOne({ where: { id, organizationId } });
+      if (task) {
+        getIO().to(`project:${task.projectId}`).emit('task:updated', task);
+      }
+      return task;
     }, 'TaskService.rejectTask');
   }
 
@@ -289,6 +763,10 @@ export class TaskService extends BaseService {
       if (!task) return null;
 
       await this.repo.delete({ id, organizationId });
+
+      getIO()
+        .to(`project:${task.projectId}`)
+        .emit('task:deleted', { id, projectId: task.projectId });
 
       await this.activityService.log({
         organizationId,
@@ -301,5 +779,116 @@ export class TaskService extends BaseService {
 
       return true;
     }, 'TaskService.deleteTask');
+  }
+
+  async bulkUpdate(
+    organizationId: string,
+    data: { taskIds: string[]; updates: Record<string, any> },
+  ) {
+    return this.safeExecute(async () => {
+      if (!data.taskIds?.length) throw new Error('No task IDs provided');
+      await this.repo
+        .createQueryBuilder()
+        .update(Task)
+        .set(data.updates)
+        .where('id IN (:...ids)', { ids: data.taskIds })
+        .andWhere('organization_id = :organizationId', { organizationId })
+        .execute();
+      return { updated: data.taskIds.length };
+    }, 'TaskService.bulkUpdate');
+  }
+
+  async getTasksCsvData(projectId: string, organizationId: string) {
+    return this.safeExecute(async () => {
+      const tasks = await this.repo.find({
+        where: { projectId, organizationId },
+        relations: ['assignee'],
+        order: { taskNumber: 'ASC' },
+      });
+
+      const customFieldRepo = AppDataSource.getRepository('CustomField');
+      const customFieldValueRepo =
+        AppDataSource.getRepository('CustomFieldValue');
+
+      // Fetch custom fields
+      const customFields = (await customFieldRepo.find({
+        where: [
+          { projectId, organizationId },
+          { projectId: undefined, organizationId },
+        ],
+        order: { name: 'ASC' },
+      })) as any[];
+
+      // Fetch all values for this project's tasks
+      const taskIds = tasks.map((t) => t.id);
+      let values: any[] = [];
+      if (taskIds.length > 0) {
+        values = (await customFieldValueRepo.find({
+          where: {
+            taskId: In(taskIds),
+            organizationId,
+          },
+        })) as any[];
+      }
+
+      // Group values by task ID
+      const valuesByTask: Record<string, Record<string, string>> = {};
+      for (const val of values) {
+        if (!valuesByTask[val.taskId]) {
+          valuesByTask[val.taskId] = {};
+        }
+        valuesByTask[val.taskId][val.customFieldId] = val.value || '';
+      }
+
+      // Build Headers
+      const headers = [
+        'ID',
+        'Key',
+        'Name',
+        'Description',
+        'Status',
+        'Priority',
+        'Type',
+        'Story Points',
+        'Assignee',
+        'Estimated Hours',
+        'Logged Hours',
+        'Start Date',
+        'Due Date',
+        'Created At',
+        ...customFields.map((cf) => `CF: ${cf.name}`),
+      ];
+
+      // Build rows
+      const rows = tasks.map((task) => {
+        const desc = task.description
+          ? cryptoUtils.decrypt(task.description, env.encryptionSecret)
+          : '';
+        const taskValues = valuesByTask[task.id] || {};
+        const cfValues = customFields.map((cf) => taskValues[cf.id] || '');
+
+        return [
+          task.id,
+          task.taskKey || '',
+          task.name,
+          desc,
+          task.status,
+          task.priority,
+          task.taskType,
+          task.storyPoints !== null && task.storyPoints !== undefined
+            ? String(task.storyPoints)
+            : '',
+          task.assignee ? task.assignee.name : '',
+          String(task.estimatedHours),
+          String(task.loggedHours),
+          task.startDate ? task.startDate.toISOString() : '',
+          task.dueDate ? task.dueDate.toISOString() : '',
+          task.createdAt ? task.createdAt.toISOString() : '',
+          ...cfValues,
+        ];
+      });
+
+      return { headers, rows };
+    }, 'TaskService.getTasksCsvData');
   }
 }

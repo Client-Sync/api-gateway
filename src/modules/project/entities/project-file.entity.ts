@@ -1,9 +1,10 @@
-import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Project } from '../../project/entities/project.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 
 @Entity('project_files')
+@Index(['projectId', 'organizationId'])
 export class ProjectFile extends BaseEntity {
   @Column({ type: 'varchar', length: 255 })
   name!: string;
@@ -33,4 +34,7 @@ export class ProjectFile extends BaseEntity {
   @ManyToOne(() => User)
   @JoinColumn({ name: 'uploaded_by', referencedColumnName: 'id' })
   uploader!: User;
+
+  @Column({ name: 'task_id', type: 'uuid', nullable: true })
+  taskId?: string;
 }

@@ -10,6 +10,10 @@ import { Role } from '../entities/role.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 import { env } from '../../../config/env.js';
 import { addDays, isBefore } from 'date-fns';
+import {
+  ProjectMember,
+  ProjectRole,
+} from '../../project/entities/project-member.entity.js';
 
 export class InvitationService extends BaseService {
   private repo = AppDataSource.getRepository(Invitation);
@@ -20,6 +24,7 @@ export class InvitationService extends BaseService {
     organizationId: string;
     invitedBy: string;
     role: string;
+    projectIds?: string[];
   }) =>
     this.safeExecute(async () => {
       const userRepo = AppDataSource.getRepository(User);
@@ -262,10 +267,45 @@ export class InvitationService extends BaseService {
           await userRoleRepo.save(userRole);
         }
 
+        if (invitation.projectIds && invitation.projectIds.length > 0) {
+          const projMemberRepo =
+            queryRunner.manager.getRepository(ProjectMember);
+          for (const projId of invitation.projectIds) {
+            const pmExists = await projMemberRepo.findOneBy({
+              projectId: projId,
+              userId,
+            });
+            if (!pmExists) {
+              const projMember = projMemberRepo.create({
+                projectId: projId,
+                userId,
+                organizationId: invitation.organizationId,
+                role: ProjectRole.PROJECT_CONTRIBUTOR,
+              });
+              await projMemberRepo.save(projMember);
+            }
+          }
+        }
+
         invitation.status = InvitationStatus.ACCEPTED;
         await queryRunner.manager.save(invitation);
 
         await queryRunner.commitTransaction();
+
+        // Sync Stripe seat quantity now that a new member has joined
+        try {
+          const { StripeService } =
+            await import('../services/stripe.service.js');
+          const stripeService = new StripeService();
+          await stripeService.syncQuantity(invitation.organizationId);
+        } catch (syncErr) {
+          this.logger.error(
+            'Failed to sync Stripe quantity after invitation accept:',
+            syncErr,
+          );
+          // Non-fatal — don't fail the acceptance
+        }
+
         return savedMember;
       } catch (err) {
         await queryRunner.rollbackTransaction();

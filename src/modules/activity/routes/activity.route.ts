@@ -34,4 +34,14 @@ router.get(
   controller.getAuditLogs,
 );
 
+router.post(
+  '/:id/audit-logs/verify',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.requireFeature('audit-logs'),
+  AuthMiddleware.authorize('organizations:manage'),
+  controller.verifyIntegrity,
+);
+
 export default router;

@@ -270,4 +270,75 @@ export class EmailService {
       `${env.frontendUrl}/dashboard/billing`,
     );
   }
+
+  async sendSubscriptionActivated(
+    email: string,
+    plan: string,
+    trialEndDate?: Date,
+  ) {
+    const trialMsg = trialEndDate
+      ? ` Your 14-day free trial runs until ${trialEndDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`
+      : '';
+    return this.sendBillingNotification(
+      email,
+      `Welcome to ClientSync ${plan}!`,
+      `You're now on ${plan}!`,
+      `Your ${plan} subscription is now active.${trialMsg} Enjoy unlimited projects, unlimited team members, and all premium features.`,
+      'Go to Dashboard',
+      `${env.frontendUrl}/dashboard`,
+    );
+  }
+
+  async sendCancellationConfirmation(email: string, accessUntil?: Date) {
+    const accessMsg = accessUntil
+      ? ` You will retain full access until ${accessUntil.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}.`
+      : '';
+    return this.sendBillingNotification(
+      email,
+      'Subscription Cancellation Confirmed',
+      "We're sorry to see you go",
+      `Your subscription has been cancelled.${accessMsg} You can reactivate at any time from the billing page.`,
+      'Reactivate Subscription',
+      `${env.frontendUrl}/dashboard/billing`,
+    );
+  }
+
+  async sendUsageLimitWarning(
+    email: string,
+    resourceType: 'members' | 'projects',
+    used: number,
+    limit: number,
+    plan: string,
+  ) {
+    const pct = Math.round((used / limit) * 100);
+    const resource = resourceType === 'members' ? 'team members' : 'projects';
+    return this.sendBillingNotification(
+      email,
+      `Heads up: You\'re at ${pct}% of your ${resource} limit`,
+      `${pct}% of ${resource} limit reached`,
+      `Your workspace is using ${used} of ${limit} ${resource} on the ${plan} plan. Upgrade to PRO before you hit the wall and lose the ability to add more.`,
+      'Upgrade to PRO',
+      `${env.frontendUrl}/dashboard/billing`,
+    );
+  }
+
+  async sendPaymentReceiptEmail(
+    email: string,
+    amountPaid: number,
+    currency: string,
+    invoiceUrl?: string | null,
+  ) {
+    const formatted = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency.toUpperCase(),
+    }).format(amountPaid);
+    return this.sendBillingNotification(
+      email,
+      `Payment Receipt — ${formatted}`,
+      'Payment Successful',
+      `We successfully processed your subscription payment of ${formatted}. Thank you for being a ClientSync PRO member!`,
+      invoiceUrl ? 'View Invoice' : undefined,
+      invoiceUrl ?? undefined,
+    );
+  }
 }

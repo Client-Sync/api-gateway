@@ -21,8 +21,8 @@ export class ProjectRepository {
 
     if (userId && !hasGlobalAccess) {
       qb.andWhere(
-        '(project.isPrivate = false OR project.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = :userId))',
-        { userId },
+        '(project.isPrivate = false OR project.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = :userId AND pm.organization_id = :organizationId))',
+        { userId, organizationId },
       );
     }
 
@@ -57,8 +57,8 @@ export class ProjectRepository {
 
     if (userId && !hasGlobalAccess) {
       qb.andWhere(
-        '(project.isPrivate = false OR project.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = :userId))',
-        { userId },
+        '(project.isPrivate = false OR project.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = :userId AND pm.organization_id = :organizationId))',
+        { userId, organizationId },
       );
     }
 

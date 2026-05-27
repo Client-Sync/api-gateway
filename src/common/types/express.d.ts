@@ -24,6 +24,7 @@ declare global {
         isFrozen: boolean;
         isGracePeriod: boolean;
       };
+      projectMember?: any;
     }
   }
 }

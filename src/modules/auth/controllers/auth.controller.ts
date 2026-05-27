@@ -2,10 +2,75 @@ import { NextFunction, Request, Response } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
 import { Logger } from '../../../common/logger/logger.js';
 import { AuthService } from '../services/auth.service.js';
+import { ActivityService } from '../../activity/services/activity.service.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
+import { User } from '../../user/entities/user.entity.js';
 
 export class AuthController extends BaseController {
   private readonly service = new AuthService();
   private readonly logger = Logger;
+
+  private logAuthEvent = async (
+    req: Request,
+    email: string,
+    action: string,
+    status: 'SUCCESS' | 'FAILURE',
+    userId?: string,
+    metadata?: any,
+  ) => {
+    try {
+      const activityService = new ActivityService();
+      let orgId: string | undefined;
+      let finalUserId = userId;
+
+      if (!finalUserId && email) {
+        const userRepo = AppDataSource.getRepository(User);
+        const user = await userRepo.findOne({ where: { email } });
+        if (user) {
+          finalUserId = user.id;
+        }
+      }
+
+      if (finalUserId) {
+        const memberRepo = AppDataSource.getRepository(OrganizationMember);
+        const member = await memberRepo.findOne({
+          where: { userId: finalUserId },
+        });
+        orgId = member?.organizationId;
+      }
+
+      if (!orgId) {
+        const orgRepo = AppDataSource.getRepository('organizations');
+        const firstOrg = await orgRepo.findOne({ select: ['id'] as any });
+        orgId = firstOrg?.id;
+      }
+
+      if (orgId) {
+        const clientIp =
+          (req.headers['x-forwarded-for'] as string) ||
+          req.ip ||
+          req.socket.remoteAddress;
+        const userAgent = req.headers['user-agent'];
+
+        await activityService.log({
+          organizationId: orgId,
+          userId: finalUserId,
+          action,
+          resourceType: 'AUTH',
+          ipAddress: typeof clientIp === 'string' ? clientIp : undefined,
+          userAgent,
+          status,
+          metadata: {
+            email,
+            ...metadata,
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.error('Failed to log auth event', err);
+    }
+  };
 
   register = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -13,8 +78,24 @@ export class AuthController extends BaseController {
 
       const result = await this.service.register(req.body);
 
+      await this.logAuthEvent(
+        req,
+        req.body.email,
+        'USER_REGISTERED',
+        'SUCCESS',
+        result.user.id,
+      );
+
       return this.sendResponse(res, result, 'Registration successful', 201);
-    } catch (err) {
+    } catch (err: any) {
+      await this.logAuthEvent(
+        req,
+        req.body.email,
+        'USER_REGISTERED',
+        'FAILURE',
+        undefined,
+        { error: err.message },
+      );
       return next(err);
     }
   };
@@ -25,8 +106,24 @@ export class AuthController extends BaseController {
 
       const result = await this.service.login(req.body);
 
+      await this.logAuthEvent(
+        req,
+        req.body.email,
+        'USER_LOGIN_SUCCESS',
+        'SUCCESS',
+        result.user.id,
+      );
+
       return this.sendResponse(res, result, 'Login successful', 200);
-    } catch (err) {
+    } catch (err: any) {
+      await this.logAuthEvent(
+        req,
+        req.body.email,
+        'USER_LOGIN_FAILED',
+        'FAILURE',
+        undefined,
+        { error: err.message },
+      );
       return next(err);
     }
   };
@@ -54,7 +151,22 @@ export class AuthController extends BaseController {
       this.logger.info('POST /auth/logout');
 
       const { refreshToken } = req.body;
+
+      let userId: string | undefined;
+      try {
+        const tokenRepo = AppDataSource.getRepository('refresh_tokens');
+        const storedToken = await tokenRepo.findOne({
+          where: { token: refreshToken },
+          select: ['userId'] as any,
+        });
+        userId = (storedToken as any)?.userId;
+      } catch {}
+
       await this.service.logout(refreshToken);
+
+      if (userId) {
+        await this.logAuthEvent(req, '', 'USER_LOGOUT', 'SUCCESS', userId);
+      }
 
       return this.sendResponse(res, null, 'Logged out successfully', 200);
     } catch (err) {

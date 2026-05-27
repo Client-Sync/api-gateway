@@ -35,7 +35,7 @@ export default [
       'no-console': 'warn',
       'prefer-const': 'error',
       'no-var': 'error',
-      'eqeqeq': ['error', 'always'],
+      eqeqeq: ['error', 'always'],
       'no-duplicate-imports': 'error',
       'no-template-curly-in-string': 'warn',
       'no-self-compare': 'error',

@@ -11,6 +11,12 @@ import { User } from '../../user/entities/user.entity.js';
 import { Organization } from './organization.entity.js';
 import type { UserRole } from './user-role.entity.js';
 
+export enum MemberStatus {
+  ACTIVE = 'ACTIVE',
+  INVITED = 'INVITED',
+  SUSPENDED = 'SUSPENDED',
+}
+
 @Entity('organization_members')
 @Unique(['userId', 'organizationId'])
 export class OrganizationMember extends BaseEntity {
@@ -27,6 +33,13 @@ export class OrganizationMember extends BaseEntity {
   @ManyToOne(() => Organization, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'organization_id' })
   organization!: Organization;
+
+  @Column({
+    type: 'enum',
+    enum: MemberStatus,
+    default: MemberStatus.ACTIVE,
+  })
+  status!: MemberStatus;
 
   @OneToMany('UserRole', (userRole: UserRole) => userRole.member)
   roles!: UserRole[];

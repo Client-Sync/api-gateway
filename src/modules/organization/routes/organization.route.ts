@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
 import { SubscriptionMiddleware } from '../../../common/middleware/subscription.middleware.js';
 import { ValidateMiddleware } from '../../../common/middleware/validate.middleware.js';
+import { InvitationController } from '../controllers/invitation.controller.js';
 import { OrganizationController } from '../controllers/organization.controller.js';
 import { RoleController } from '../controllers/role.controller.js';
-import { InvitationController } from '../controllers/invitation.controller.js';
 import { OrganizationValidation } from '../validations/organization.validation.js';
 
 const router = Router();

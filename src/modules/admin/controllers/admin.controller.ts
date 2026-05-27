@@ -1,8 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
 import { AdminService } from '../services/admin.service.js';
+import { ActivityService } from '../../activity/services/activity.service.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { SupportTicket } from '../../support/entities/support-ticket.entity.js';
 
 export class AdminController extends BaseController {
+  private activityService = new ActivityService();
+
   constructor(private readonly service = new AdminService()) {
     super();
   }
@@ -63,7 +68,35 @@ export class AdminController extends BaseController {
     try {
       const { id } = req.params;
       const { adminResponse } = req.body;
+
+      const ticketRepo = AppDataSource.getRepository(SupportTicket);
+      const ticket = await ticketRepo.findOneBy({ id });
+
       const result = await this.service.resolveTicket(id, adminResponse);
+
+      if (ticket) {
+        const clientIp =
+          (req.headers['x-forwarded-for'] as string) ||
+          req.ip ||
+          req.socket.remoteAddress;
+        const userAgent = req.headers['user-agent'];
+
+        await this.activityService.log({
+          organizationId: ticket.organizationId,
+          userId: req.user?.id,
+          action: 'ADMIN_RESOLVED_TICKET',
+          resourceType: 'SUPPORT',
+          resourceId: ticket.id,
+          ipAddress: typeof clientIp === 'string' ? clientIp : undefined,
+          userAgent,
+          metadata: {
+            ticketId: ticket.ticketId,
+            subject: ticket.subject,
+            adminResponse,
+          },
+        });
+      }
+
       return this.sendResponse(res, result, 'Ticket resolved successfully');
     } catch (err) {
       next(err);

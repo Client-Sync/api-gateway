@@ -133,13 +133,31 @@ export class RoleService {
           'members:*',
           'organizations:read',
           'organizations:update',
+          'tasks:*',
+          'meetings:*',
+          'invoices:*',
+        ],
+      },
+      {
+        name: 'Manager',
+        permissions: [
+          'projects:read',
+          'projects:create',
+          'projects:update',
+          'tasks:manage',
+          'meetings:manage',
+          'meetings:read',
+          'invoices:read',
         ],
       },
       {
         name: 'Member',
-        permissions: ['projects:read', 'tasks:manage', 'files:manage'],
+        permissions: ['projects:read', 'tasks:manage', 'meetings:read'],
       },
-      { name: 'Viewer', permissions: ['projects:read', 'tasks:read'] },
+      {
+        name: 'Viewer',
+        permissions: ['projects:read', 'tasks:read', 'meetings:read'],
+      },
     ];
 
     for (const def of defaults) {

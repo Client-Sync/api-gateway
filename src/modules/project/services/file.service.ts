@@ -8,9 +8,17 @@ export class FileService extends BaseService {
   private repo = AppDataSource.getRepository(ProjectFile);
   private activityService = new ActivityService();
 
-  async listByProject(projectId: string, organizationId: string) {
+  async listByProject(
+    projectId: string,
+    organizationId: string,
+    taskId?: string,
+  ) {
+    const where: any = { projectId, organizationId };
+    if (taskId) {
+      where.taskId = taskId;
+    }
     return this.repo.find({
-      where: { projectId, organizationId },
+      where,
       relations: ['uploader'],
       order: { createdAt: 'DESC' },
     });
@@ -38,6 +46,7 @@ export class FileService extends BaseService {
     projectId: string;
     organizationId: string;
     uploadedBy: string;
+    taskId?: string;
   }) {
     return this.safeExecute(async () => {
       const file = this.repo.create(data);

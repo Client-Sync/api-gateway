@@ -7,19 +7,19 @@ async function fix() {
     user: 'postgres.jqcyohrvltnhzmaedyho',
     password: '6Ybb2WSxVM5F7BVb',
     database: 'postgres',
-    ssl: { rejectUnauthorized: false }
+    ssl: { rejectUnauthorized: false },
   });
 
   try {
     await client.connect();
     console.log('Connected');
-    
+
     const res = await client.query(`
       UPDATE roles 
       SET is_system = true 
       WHERE name IN ('Owner', 'Admin', 'Member', 'Viewer')
     `);
-    
+
     console.log(`Updated ${res.rowCount} roles`);
   } catch (err) {
     console.error(err);

@@ -27,6 +27,42 @@ export class CommentController extends BaseController {
     }
   };
 
+  listByTask = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.listByTask(
+        req.params.taskId,
+        req.organizationId!,
+      );
+      return this.sendResponse(res, result, 'Comments retrieved successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  createOnTask = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.createComment({
+        ...req.body,
+        projectId: req.params.projectId,
+        taskId: req.params.taskId,
+        organizationId: req.organizationId!,
+        userId: req.user!.id,
+      });
+
+      try {
+        getIO()
+          .to(`project:${req.params.projectId}`)
+          .emit('new_comment', result);
+      } catch (wsErr) {
+        return next(wsErr);
+      }
+
+      return this.sendResponse(res, result, 'Comment added successfully', 201);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   listPublic = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listPublicByProject(

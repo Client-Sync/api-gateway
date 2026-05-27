@@ -1,4 +1,4 @@
-import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Project } from './project.entity.js';
 import { User } from '../../user/entities/user.entity.js';
@@ -10,9 +10,14 @@ export enum ProjectRole {
 }
 
 @Entity('project_members')
+@Index(['projectId', 'organizationId'])
+@Index(['userId', 'organizationId'])
 export class ProjectMember extends BaseEntity {
   @Column({ name: 'project_id', type: 'uuid' })
   projectId!: string;
+
+  @Column({ name: 'organization_id', type: 'uuid' })
+  organizationId!: string;
 
   @ManyToOne(() => Project, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'project_id' })
@@ -31,4 +36,7 @@ export class ProjectMember extends BaseEntity {
     default: ProjectRole.PROJECT_VIEWER,
   })
   role!: ProjectRole;
+
+  @Column({ name: 'is_starred', type: 'boolean', default: false })
+  isStarred!: boolean;
 }

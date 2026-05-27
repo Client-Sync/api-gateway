@@ -36,6 +36,27 @@ export class CommentService extends BaseService {
     }));
   }
 
+  async listByTask(taskId: string, organizationId: string) {
+    const comments = await this.repo.find({
+      where: { taskId, organizationId },
+      relations: ['user', 'replyTo', 'replyTo.user'],
+      order: { createdAt: 'ASC' },
+    });
+    return comments.map((c) => ({
+      ...c,
+      content: cryptoUtils.decrypt(c.content, env.encryptionSecret),
+      replyTo: c.replyTo
+        ? {
+            ...c.replyTo,
+            content: cryptoUtils.decrypt(
+              c.replyTo.content,
+              env.encryptionSecret,
+            ),
+          }
+        : undefined,
+    }));
+  }
+
   async listPublicByProject(projectId: string, slug: string) {
     const projectRepo = AppDataSource.getRepository(Project);
     const project = await projectRepo.findOne({

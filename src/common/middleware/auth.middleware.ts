@@ -14,6 +14,12 @@ interface JwtPayload {
   isSuperAdmin: boolean;
 }
 
+const membershipCache = new Map<
+  string,
+  { membership: any; timestamp: number }
+>();
+const CACHE_TTL_MS = 10000; // 10-second TTL to optimize sequential/parallel API calls
+
 export class AuthMiddleware {
   static authenticate = async (
     req: Request,
@@ -68,59 +74,10 @@ export class AuthMiddleware {
         return next();
       }
 
-      const memberRepo = AppDataSource.getRepository(OrganizationMember);
-
-      const membership = await memberRepo.findOne({
-        where: {
-          userId: req.user!.id,
-          organizationId: orgId,
-          deletedAt: IsNull(),
-        },
-        relations: ['roles', 'roles.role', 'roles.role.permissions'],
-      });
-
-      if (!membership) {
-        throw new AppError('You are not a member of this organization', 403);
-      }
-
-      const roleNames = membership.roles.map((ur) => ur.role.name);
-      const permissions = Array.from(
-        new Set(
-          membership.roles.flatMap((ur) =>
-            ur.role.permissions.map((p) => p.permission),
-          ),
-        ),
-      );
-
-      req.membership = {
-        id: membership.id,
-        organizationId: membership.organizationId,
-        userId: membership.userId,
-        roles: roleNames,
-        permissions: permissions,
-      };
-
-      next();
-    } catch (err) {
-      next(err);
-    }
-  };
-
-  static requireOrgFromParam = async (
-    req: Request,
-    _res: Response,
-    next: NextFunction,
-  ) => {
-    try {
-      const orgId = req.params.orgId || req.params.id;
-
-      if (!orgId) {
-        throw new AppError('Organization ID is required', 400);
-      }
-
-      req.organizationId = orgId;
-
-      if (req.user?.isSuperAdmin) {
+      const cacheKey = `${req.user!.id}:${orgId}`;
+      const cached = membershipCache.get(cacheKey);
+      if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+        req.membership = cached.membership;
         return next();
       }
 
@@ -155,6 +112,79 @@ export class AuthMiddleware {
         roles: roleNames,
         permissions: permissions,
       };
+
+      membershipCache.set(cacheKey, {
+        membership: req.membership,
+        timestamp: Date.now(),
+      });
+
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  static requireOrgFromParam = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const orgId = req.params.orgId || req.params.id;
+
+      if (!orgId) {
+        throw new AppError('Organization ID is required', 400);
+      }
+
+      req.organizationId = orgId;
+
+      if (req.user?.isSuperAdmin) {
+        return next();
+      }
+
+      const cacheKey = `${req.user!.id}:${orgId}`;
+      const cached = membershipCache.get(cacheKey);
+      if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+        req.membership = cached.membership;
+        return next();
+      }
+
+      const memberRepo = AppDataSource.getRepository(OrganizationMember);
+
+      const membership = await memberRepo.findOne({
+        where: {
+          userId: req.user!.id,
+          organizationId: orgId,
+          deletedAt: IsNull(),
+        },
+        relations: ['roles', 'roles.role', 'roles.role.permissions'],
+      });
+
+      if (!membership) {
+        throw new AppError('You are not a member of this organization', 403);
+      }
+
+      const roleNames = membership.roles.map((ur) => ur.role.name);
+      const permissions = Array.from(
+        new Set(
+          membership.roles.flatMap((ur) =>
+            ur.role.permissions.map((p) => p.permission),
+          ),
+        ),
+      );
+
+      req.membership = {
+        id: membership.id,
+        organizationId: membership.organizationId,
+        userId: membership.userId,
+        roles: roleNames,
+        permissions: permissions,
+      };
+
+      membershipCache.set(cacheKey, {
+        membership: req.membership,
+        timestamp: Date.now(),
+      });
 
       next();
     } catch (err) {
@@ -220,5 +250,69 @@ export class AuthMiddleware {
 
       next();
     };
+  };
+
+  static requireProjectAccess = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      if (req.user?.isSuperAdmin) return next();
+
+      if (!req.membership) {
+        throw new AppError('Organization context required', 403);
+      }
+
+      if (
+        req.membership.roles.includes('Owner') ||
+        req.membership.roles.includes('Admin')
+      ) {
+        return next();
+      }
+
+      const projectId = req.params.projectId || req.params.id;
+      if (!projectId) {
+        return next();
+      }
+
+      const { Project } =
+        await import('../../modules/project/entities/project.entity.js');
+      const { ProjectMember } =
+        await import('../../modules/project/entities/project-member.entity.js');
+
+      const projectRepo = AppDataSource.getRepository(Project);
+      const project = await projectRepo.findOne({
+        where: { id: projectId, organizationId: req.organizationId },
+      });
+
+      if (!project) {
+        throw new AppError('Project not found', 404);
+      }
+
+      if (!project.isPrivate) {
+        return next();
+      }
+
+      const projectMemberRepo = AppDataSource.getRepository(ProjectMember);
+      const isMember = await projectMemberRepo.findOne({
+        where: {
+          projectId,
+          userId: req.user!.id,
+          organizationId: req.organizationId,
+        },
+      });
+
+      if (!isMember) {
+        throw new AppError(
+          'You do not have permission to access this private project',
+          403,
+        );
+      }
+
+      next();
+    } catch (err) {
+      next(err);
+    }
   };
 }

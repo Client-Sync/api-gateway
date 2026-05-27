@@ -117,34 +117,6 @@ export class OrganizationService extends BaseService {
     data: { userId: string; roleId: string },
   ) =>
     this.safeExecute(async () => {
-      const { BILLING_CONFIG } =
-        await import('../../../config/billing.config.js');
-
-      const sub = await AppDataSource.getRepository('subscriptions').findOne({
-        where: { organizationId },
-      });
-      const plan =
-        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING'
-          ? (sub as any).plan
-          : 'FREE';
-      const limit =
-        BILLING_CONFIG.LIMITS[plan as keyof typeof BILLING_CONFIG.LIMITS]
-          ?.MAX_MEMBERS || BILLING_CONFIG.LIMITS.FREE.MAX_MEMBERS;
-
-      if (limit !== Infinity) {
-        const currentCount = await AppDataSource.getRepository(
-          'organization_members',
-        ).count({
-          where: { organizationId },
-        });
-        if (currentCount >= limit) {
-          throw new AppError(
-            `Member limit reached for ${plan} plan. Please upgrade to add more members.`,
-            403,
-          );
-        }
-      }
-
       const existing = await this.orgRepo.findMember(
         data.userId,
         organizationId,
@@ -198,6 +170,41 @@ export class OrganizationService extends BaseService {
         where: { id: roleId },
       });
       if (!newRole) throw new AppError('Role not found', 404);
+
+      if (requestingUserMembership) {
+        const ROLE_RANKS: Record<string, number> = {
+          Owner: 100,
+          Admin: 80,
+          Manager: 60,
+          Member: 40,
+          Viewer: 20,
+        };
+
+        const getRank = (name: string) => ROLE_RANKS[name] || 0;
+        const requesterRank = Math.max(
+          ...(requestingUserMembership.roles || []).map(getRank),
+        );
+
+        if (requesterRank < 100) {
+          const targetRank = Math.max(
+            ...(member.roles || []).map((r: any) => getRank(r.role.name)),
+          );
+          const newRank = getRank(newRole.name);
+
+          if (requesterRank <= targetRank) {
+            throw new AppError(
+              'Access denied. You cannot modify a member with equal or higher rank.',
+              403,
+            );
+          }
+          if (requesterRank < newRank) {
+            throw new AppError(
+              'Access denied. You cannot assign a role higher than your own.',
+              403,
+            );
+          }
+        }
+      }
 
       return AppDataSource.transaction(async (manager) => {
         const isCurrentlyOwner = member.roles.some(

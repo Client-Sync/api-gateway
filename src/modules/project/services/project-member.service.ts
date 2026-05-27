@@ -19,7 +19,7 @@ export class ProjectMemberService extends BaseService {
         organizationId,
       );
       if (!project) throw new AppError('Project not found', 404);
-      return this.memberRepo.findByProject(projectId);
+      return this.memberRepo.findByProject(projectId, organizationId);
     }, 'ProjectMemberService.getMembers');
 
   addMember = (
@@ -34,7 +34,7 @@ export class ProjectMemberService extends BaseService {
         organizationId,
       );
       if (!project) throw new AppError('Project not found', 404);
-      return this.memberRepo.upsert(projectId, userId, role);
+      return this.memberRepo.upsert(projectId, userId, organizationId, role);
     }, 'ProjectMemberService.addMember');
 
   removeMember = (projectId: string, organizationId: string, userId: string) =>
@@ -44,7 +44,11 @@ export class ProjectMemberService extends BaseService {
         organizationId,
       );
       if (!project) throw new AppError('Project not found', 404);
-      const removed = await this.memberRepo.remove(projectId, userId);
+      const removed = await this.memberRepo.remove(
+        projectId,
+        userId,
+        organizationId,
+      );
       if (!removed) throw new AppError('Member not found in project', 404);
     }, 'ProjectMemberService.removeMember');
 
@@ -58,8 +62,23 @@ export class ProjectMemberService extends BaseService {
       if (project.createdBy === userId) {
         throw new AppError('Project creator cannot leave the project', 400);
       }
-      const removed = await this.memberRepo.remove(projectId, userId);
+      const removed = await this.memberRepo.remove(
+        projectId,
+        userId,
+        organizationId,
+      );
       if (!removed)
         throw new AppError('You are not a member of this project', 404);
     }, 'ProjectMemberService.leaveProject');
+
+  toggleStar = (projectId: string, organizationId: string, userId: string) =>
+    this.safeExecute(async () => {
+      const result = await this.memberRepo.toggleStar(
+        projectId,
+        userId,
+        organizationId,
+      );
+      if (!result) throw new AppError('Member not found in project', 404);
+      return result;
+    }, 'ProjectMemberService.toggleStar');
 }

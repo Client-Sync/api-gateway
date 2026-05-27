@@ -10,6 +10,7 @@ import { Role } from './organization/entities/role.entity.js';
 import { Subscription } from './organization/entities/subscription.entity.js';
 import { StripeEvent } from './organization/entities/stripe-event.entity.js';
 import { UserRole } from './organization/entities/user-role.entity.js';
+import { Team } from './organization/entities/team.entity.js';
 import { Comment } from './project/entities/comment.entity.js';
 import { Invoice } from './project/entities/invoice.entity.js';
 import { Meeting } from './project/entities/meeting.entity.js';
@@ -17,6 +18,20 @@ import { ProjectFile } from './project/entities/project-file.entity.js';
 import { ProjectMember } from './project/entities/project-member.entity.js';
 import { Project } from './project/entities/project.entity.js';
 import { Task } from './project/entities/task.entity.js';
+import { TaskAssignee } from './project/entities/task-assignee.entity.js';
+import { ChecklistItem } from './project/entities/checklist-item.entity.js';
+import { SavedView } from './project/entities/saved-view.entity.js';
+import { Label } from './project/entities/label.entity.js';
+import { TaskLabel } from './project/entities/task-label.entity.js';
+import { TimeEntry } from './project/entities/time-entry.entity.js';
+import { TaskDependency } from './project/entities/task-dependency.entity.js';
+import { TaskHistory } from './project/entities/task-history.entity.js';
+import { Sprint } from './project/entities/sprint.entity.js';
+import { CustomField } from './project/entities/custom-field.entity.js';
+import { CustomFieldValue } from './project/entities/custom-field-value.entity.js';
+import { Automation } from './project/entities/automation.entity.js';
+import { ProjectTemplate } from './project/entities/project-template.entity.js';
+import { TaskRecurrence } from './project/entities/task-recurrence.entity.js';
 import { SupportTicket } from './support/entities/support-ticket.entity.js';
 import { User } from './user/entities/user.entity.js';
 
@@ -33,6 +48,7 @@ export const entities = [
   Subscription,
   StripeEvent,
   UserRole,
+  Team,
   Comment,
   Invoice,
   Meeting,
@@ -40,6 +56,20 @@ export const entities = [
   ProjectMember,
   Project,
   Task,
+  TaskAssignee,
+  ChecklistItem,
+  SavedView,
+  Label,
+  TaskLabel,
+  TimeEntry,
+  TaskDependency,
+  TaskHistory,
+  Sprint,
+  CustomField,
+  CustomFieldValue,
+  Automation,
+  ProjectTemplate,
+  TaskRecurrence,
   SupportTicket,
   User,
 ];

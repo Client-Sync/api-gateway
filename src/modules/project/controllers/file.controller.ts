@@ -16,6 +16,7 @@ export class FileController extends BaseController {
       const result = await this.service.listByProject(
         req.params.projectId,
         req.organizationId!,
+        req.query.taskId as string,
       );
       return this.sendResponse(res, result, 'Files retrieved successfully');
     } catch (err) {
@@ -64,6 +65,7 @@ export class FileController extends BaseController {
         projectId: req.params.projectId,
         organizationId: req.organizationId!,
         uploadedBy: req.user!.id,
+        taskId: req.body.taskId || req.query.taskId,
       });
 
       return this.sendResponse(res, result, 'File uploaded successfully', 201);

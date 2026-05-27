@@ -65,4 +65,21 @@ export class ProjectMemberController extends BaseController {
       return next(err);
     }
   };
+
+  toggleStar = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.toggleStar(
+        req.params.projectId,
+        req.organizationId!,
+        req.user!.id,
+      );
+      return this.sendResponse(
+        res,
+        result,
+        'Project star toggled successfully',
+      );
+    } catch (err) {
+      return next(err);
+    }
+  };
 }

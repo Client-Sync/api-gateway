@@ -6,6 +6,8 @@ export enum Resource {
   TASKS = 'tasks',
   FILES = 'files',
   BILLING = 'billing',
+  MEETINGS = 'meetings',
+  INVOICES = 'invoices',
 }
 
 export enum Action {
@@ -57,7 +59,24 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   },
   {
     name: 'Financials',
-    permissions: ['billing:*', 'billing:read', 'billing:manage'],
+    permissions: [
+      'billing:*',
+      'billing:read',
+      'billing:manage',
+      'invoices:*',
+      'invoices:read',
+      'invoices:manage',
+    ],
+  },
+  {
+    name: 'Meetings',
+    permissions: [
+      'meetings:*',
+      'meetings:read',
+      'meetings:create',
+      'meetings:update',
+      'meetings:delete',
+    ],
   },
 ];
 

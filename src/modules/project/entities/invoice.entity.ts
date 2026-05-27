@@ -1,4 +1,4 @@
-import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Project } from './project.entity.js';
 import { Organization } from '../../organization/entities/organization.entity.js';
@@ -11,6 +11,7 @@ export enum InvoiceStatus {
 }
 
 @Entity('invoices')
+@Index(['projectId', 'organizationId'])
 export class Invoice extends BaseEntity {
   @Column({ name: 'invoice_number', type: 'varchar', length: 50 })
   invoiceNumber!: string;

@@ -108,6 +108,10 @@ export class NavigationService {
           if (!roles.includes(item.requiredRole)) return false;
         }
 
+        if (item.requiredFeature) {
+          if (!planFeatures.includes(item.requiredFeature)) return false;
+        }
+
         return true;
       }),
     })).filter((group) => group.items.length > 0);

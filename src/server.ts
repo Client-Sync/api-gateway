@@ -6,6 +6,8 @@ import { AppDataSource } from './config/data-source.js';
 import { env } from './config/env.js';
 import { initSocket } from './config/socket.js';
 import { seedAdmin } from './common/utils/admin-seeder.js';
+import { DueDateNotificationService } from './modules/project/services/due-date-notification.service.js';
+import { RecurrenceSchedulerService } from './modules/project/services/recurrence-scheduler.service.js';
 
 class Server {
   private server?: http.Server;
@@ -26,6 +28,9 @@ class Server {
       });
 
       initSocket(this.server);
+
+      new DueDateNotificationService().startScheduler();
+      new RecurrenceSchedulerService().startScheduler();
 
       this.setupGracefulShutdown();
       this.setupProcessHandlers();

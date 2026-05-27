@@ -12,8 +12,21 @@ export class TaskController extends BaseController {
       const result = await this.service.listByProject(
         req.params.projectId,
         req.organizationId!,
+        req.query,
       );
       return this.sendResponse(res, result, 'Tasks retrieved successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  getById = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.getTaskById(
+        req.params.id,
+        req.organizationId!,
+      );
+      return this.sendResponse(res, result, 'Task retrieved successfully');
     } catch (err) {
       return next(err);
     }
@@ -65,6 +78,7 @@ export class TaskController extends BaseController {
         req.params.id,
         req.organizationId!,
         req.body,
+        req.user?.id,
       );
       return this.sendResponse(res, result, 'Task updated successfully');
     } catch (err) {
@@ -110,6 +124,59 @@ export class TaskController extends BaseController {
         req.user!.id,
       );
       return this.sendResponse(res, null, 'Task deleted successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  bulkUpdate = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.bulkUpdate(
+        req.organizationId!,
+        req.body,
+      );
+      return this.sendResponse(res, result, 'Tasks updated successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  exportCsv = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { headers, rows } = await this.service.getTasksCsvData(
+        req.params.projectId,
+        req.organizationId!,
+      );
+
+      const escapeCsvValue = (val: string): string => {
+        if (!val) return '';
+        const stringified = String(val);
+        if (
+          stringified.includes('"') ||
+          stringified.includes(',') ||
+          stringified.includes('\n') ||
+          stringified.includes('\r')
+        ) {
+          return `"${stringified.replace(/"/g, '""')}"`;
+        }
+        return stringified;
+      };
+
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="project-${req.params.projectId}-tasks.csv"`,
+      );
+
+      // Write headers
+      res.write(headers.map(escapeCsvValue).join(',') + '\n');
+
+      // Stream rows
+      for (const row of rows) {
+        res.write(row.map(escapeCsvValue).join(',') + '\n');
+      }
+
+      res.end();
     } catch (err) {
       return next(err);
     }

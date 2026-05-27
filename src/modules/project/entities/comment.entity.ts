@@ -1,4 +1,4 @@
-import { Entity, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Project } from './project.entity.js';
 import { Task } from './task.entity.js';
@@ -10,6 +10,8 @@ export enum CommentVisibility {
 }
 
 @Entity('comments')
+@Index(['projectId', 'organizationId'])
+@Index(['taskId'])
 export class Comment extends BaseEntity {
   @Column({ type: 'text' })
   content!: string;

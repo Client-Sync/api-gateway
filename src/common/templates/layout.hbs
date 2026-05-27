@@ -1,108 +1,111 @@
-<!DOCTYPE html>
 <html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    body { 
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
-      background-color: #0B0D12; 
-      margin: 0; 
-      padding: 0; 
-      color: #FFFFFF; 
-    }
-    .container { 
-      max-width: 600px; 
-      margin: 0 auto; 
-      padding: 40px 20px; 
-    }
-    .card { 
-      background: #151921; 
-      border: 1px solid rgba(255, 255, 255, 0.1); 
-      border-radius: 24px; 
-      padding: 40px; 
-      text-align: center; 
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4); 
-    }
-    .logo { 
-      font-size: 24px; 
-      font-weight: 800; 
-      letter-spacing: -0.5px; 
-      margin-bottom: 32px; 
-      color: #3b82f6; 
-      text-decoration: none;
-    }
-    h1 { 
-      font-size: 28px; 
-      font-weight: 700; 
-      margin-bottom: 16px; 
-      letter-spacing: -1px; 
-      color: #FFFFFF;
-    }
-    p { 
-      font-size: 16px; 
-      line-height: 1.6; 
-      color: rgba(255, 255, 255, 0.7); 
-      margin-bottom: 32px; 
-    }
-    .btn { 
-      display: inline-block; 
-      background: #3b82f6; 
-      color: #FFFFFF !important; 
-      padding: 16px 32px; 
-      border-radius: 12px; 
-      text-decoration: none; 
-      font-weight: 600; 
-      font-size: 16px; 
-      transition: all 0.2s; 
-      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3); 
-    }
-    .footer { 
-      margin-top: 40px; 
-      font-size: 12px; 
-      color: rgba(255, 255, 255, 0.4); 
-      text-align: center;
-    }
-    .role-badge { 
-      background: rgba(59, 130, 246, 0.1); 
-      color: #3b82f6; 
-      padding: 4px 12px; 
-      border-radius: 100px; 
-      font-size: 14px; 
-      font-weight: 600; 
-    }
-    .reminder-tag { 
-      color: #f59e0b; 
-      font-size: 12px; 
-      font-weight: bold; 
-      text-transform: uppercase; 
-      letter-spacing: 1px; 
-      margin-bottom: 8px; 
-      display: block; 
-    }
-    .otp-code {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px dashed rgba(255, 255, 255, 0.2);
-      padding: 20px;
-      font-size: 32px;
-      font-weight: 800;
-      letter-spacing: 10px;
-      color: #3b82f6;
-      border-radius: 16px;
-      margin: 32px 0;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="card">
-      <a href="{{frontendUrl}}" class="logo">ClientSync</a>
-      {{{body}}}
+  <head>
+    <meta charset='utf-8' />
+    <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
+          Arial, sans-serif;
+        background-color: #0b0d12;
+        margin: 0;
+        padding: 0;
+        color: #ffffff;
+      }
+      .container {
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 40px 20px;
+      }
+      .card {
+        background: #151921;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 24px;
+        padding: 40px;
+        text-align: center;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+      }
+      .logo {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.5px;
+        margin-bottom: 32px;
+        color: #3b82f6;
+        text-decoration: none;
+      }
+      h1 {
+        font-size: 28px;
+        font-weight: 700;
+        margin-bottom: 16px;
+        letter-spacing: -1px;
+        color: #ffffff;
+      }
+      p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: rgba(255, 255, 255, 0.7);
+        margin-bottom: 32px;
+      }
+      .btn {
+        display: inline-block;
+        background: #3b82f6;
+        color: #ffffff !important;
+        padding: 16px 32px;
+        border-radius: 12px;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 16px;
+        transition: all 0.2s;
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+      }
+      .footer {
+        margin-top: 40px;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.4);
+        text-align: center;
+      }
+      .role-badge {
+        background: rgba(59, 130, 246, 0.1);
+        color: #3b82f6;
+        padding: 4px 12px;
+        border-radius: 100px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .reminder-tag {
+        color: #f59e0b;
+        font-size: 12px;
+        font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        margin-bottom: 8px;
+        display: block;
+      }
+      .otp-code {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px dashed rgba(255, 255, 255, 0.2);
+        padding: 20px;
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: 10px;
+        color: #3b82f6;
+        border-radius: 16px;
+        margin: 32px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class='container'>
+      <div class='card'>
+        <a href='{{frontendUrl}}' class='logo'>ClientSync</a>
+        {{{body}}}
+      </div>
+      <div class='footer'>
+        &copy;
+        {{year}}
+        ClientSync. All rights reserved.<br />
+        Building the future of client collaboration.
+      </div>
     </div>
-    <div class="footer">
-      &copy; {{year}} ClientSync. All rights reserved.<br>
-      Building the future of client collaboration.
-    </div>
-  </div>
-</body>
+  </body>
 </html>

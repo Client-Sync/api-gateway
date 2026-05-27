@@ -9,8 +9,7 @@ export const authRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisStore({
-    // @ts-ignore
-    sendCommand: (...args: string[]) => redis.call(...args),
+    sendCommand: (...args: string[]) => (redis.call as any)(...args),
   }),
   handler: (req, res, next) => {
     next(
@@ -28,8 +27,7 @@ export const mutationRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisStore({
-    // @ts-ignore
-    sendCommand: (...args: string[]) => redis.call(...args),
+    sendCommand: (...args: string[]) => (redis.call as any)(...args),
   }),
   handler: (req, res, next) => {
     next(

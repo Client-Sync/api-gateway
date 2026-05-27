@@ -42,6 +42,9 @@ export class Invitation extends BaseEntity {
   @JoinColumn({ name: 'invited_by' })
   inviter!: User;
 
+  @Column({ type: 'jsonb', name: 'project_ids', default: [] })
+  projectIds!: string[];
+
   @Column({ type: 'timestamp', name: 'expires_at' })
   expiresAt!: Date;
 }

@@ -15,37 +15,33 @@ export const PLAN_LIMITS = {
   [SubscriptionPlan.FREE]: {
     maxActiveProjects:
       BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_PROJECTS,
-    maxArchivedProjects: 5,
+    maxArchivedProjects:
+      BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_ARCHIVED_PROJECTS,
     maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_MEMBERS,
-    features: [] as string[],
+    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].FEATURES,
   },
   [SubscriptionPlan.BASIC]: {
-    maxActiveProjects: 15,
-    maxArchivedProjects: 10,
-    maxMembers: 10,
-    features: ['private-projects', 'meetings'],
+    maxActiveProjects:
+      BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_PROJECTS,
+    maxArchivedProjects:
+      BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_ARCHIVED_PROJECTS,
+    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_MEMBERS,
+    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].FEATURES,
   },
   [SubscriptionPlan.PRO]: {
     maxActiveProjects: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_PROJECTS,
-    maxArchivedProjects: 999999,
+    maxArchivedProjects:
+      BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_ARCHIVED_PROJECTS,
     maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_MEMBERS,
-    features: [
-      'private-projects',
-      'audit-logs',
-      'meetings',
-      'priority-support',
-    ],
+    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].FEATURES,
   },
   [SubscriptionPlan.ENTERPRISE]: {
-    maxActiveProjects: 999999,
-    maxArchivedProjects: 999999,
-    maxMembers: 999999,
-    features: [
-      'private-projects',
-      'audit-logs',
-      'priority-support',
-      'meetings',
-    ],
+    maxActiveProjects:
+      BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].MAX_PROJECTS,
+    maxArchivedProjects:
+      BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].MAX_ARCHIVED_PROJECTS,
+    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].MAX_MEMBERS,
+    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].FEATURES,
   },
 };
 
@@ -73,15 +69,32 @@ export class SubscriptionMiddleware {
       let isFrozen = false;
       let isGracePeriod = false;
 
-      if (periodEnd && now > periodEnd) {
+      // Only compute grace/frozen if the subscription is expired AND not actively active
+      const isExpired =
+        periodEnd &&
+        now > periodEnd &&
+        subscription.status !== SubscriptionStatus.ACTIVE &&
+        subscription.status !== SubscriptionStatus.TRIALING;
+
+      if (isExpired) {
         const gracePeriodEnd = new Date(
-          periodEnd.getTime() + 7 * 24 * 60 * 60 * 1000,
+          periodEnd!.getTime() + 7 * 24 * 60 * 60 * 1000,
         );
         if (now > gracePeriodEnd) {
           isFrozen = true;
         } else {
           isGracePeriod = true;
         }
+      }
+
+      // Also freeze immediately if status is CANCELED and period has ended
+      if (
+        subscription.status === SubscriptionStatus.CANCELED &&
+        periodEnd &&
+        now > periodEnd
+      ) {
+        isFrozen = true;
+        isGracePeriod = false;
       }
 
       req.subscription = {
@@ -129,7 +142,6 @@ export class SubscriptionMiddleware {
 
   /**
    * Blocks project creation if the org has reached its active project limit.
-   * Only counts non-archived projects.
    */
   static checkProjectLimit = async (
     req: Request,
@@ -165,7 +177,6 @@ export class SubscriptionMiddleware {
 
   /**
    * Blocks archiving a project if the org has reached its archived project limit.
-   * Called before the archive action.
    */
   static checkArchiveLimit = async (
     req: Request,
@@ -201,7 +212,6 @@ export class SubscriptionMiddleware {
 
   /**
    * Blocks restoring (unarchiving) a project if the org has reached its active project limit.
-   * Called before the unarchive action.
    */
   static checkRestoreLimit = async (
     req: Request,

@@ -6,7 +6,9 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const stripe = new Stripe('sk_test_51TT1ShIGGei3qmUhkRAlfFwDoGyDn9hVCqoJYDBIqOUtuNQdoQTV6erxFp0o5bvtXCesovlvtjAiGJzH3DjPMbpn00pXyKhw83');
+const stripe = new Stripe(
+  'sk_test_51TT1ShIGGei3qmUhkRAlfFwDoGyDn9hVCqoJYDBIqOUtuNQdoQTV6erxFp0o5bvtXCesovlvtjAiGJzH3DjPMbpn00pXyKhw83',
+);
 
 async function main() {
   console.log('Creating products and prices in Stripe...');
@@ -54,21 +56,49 @@ async function main() {
   console.log(`BD Yearly: ${bdYearly.id}`);
 
   // Update backend .env
-  const backendEnvPath = path.join(__dirname, 'express-typescript-typeorm-postgres-app', '.env');
+  const backendEnvPath = path.join(
+    __dirname,
+    'express-typescript-typeorm-postgres-app',
+    '.env',
+  );
   let backendEnv = fs.readFileSync(backendEnvPath, 'utf8');
-  backendEnv = backendEnv.replace(/STRIPE_GLOBAL_MONTHLY_PRICE_ID=.*/, `STRIPE_GLOBAL_MONTHLY_PRICE_ID=${globalMonthly.id}`);
-  backendEnv = backendEnv.replace(/STRIPE_GLOBAL_YEARLY_PRICE_ID=.*/, `STRIPE_GLOBAL_YEARLY_PRICE_ID=${globalYearly.id}`);
-  backendEnv = backendEnv.replace(/STRIPE_BD_MONTHLY_PRICE_ID=.*/, `STRIPE_BD_MONTHLY_PRICE_ID=${bdMonthly.id}`);
-  backendEnv = backendEnv.replace(/STRIPE_BD_YEARLY_PRICE_ID=.*/, `STRIPE_BD_YEARLY_PRICE_ID=${bdYearly.id}`);
+  backendEnv = backendEnv.replace(
+    /STRIPE_GLOBAL_MONTHLY_PRICE_ID=.*/,
+    `STRIPE_GLOBAL_MONTHLY_PRICE_ID=${globalMonthly.id}`,
+  );
+  backendEnv = backendEnv.replace(
+    /STRIPE_GLOBAL_YEARLY_PRICE_ID=.*/,
+    `STRIPE_GLOBAL_YEARLY_PRICE_ID=${globalYearly.id}`,
+  );
+  backendEnv = backendEnv.replace(
+    /STRIPE_BD_MONTHLY_PRICE_ID=.*/,
+    `STRIPE_BD_MONTHLY_PRICE_ID=${bdMonthly.id}`,
+  );
+  backendEnv = backendEnv.replace(
+    /STRIPE_BD_YEARLY_PRICE_ID=.*/,
+    `STRIPE_BD_YEARLY_PRICE_ID=${bdYearly.id}`,
+  );
   fs.writeFileSync(backendEnvPath, backendEnv);
 
   // Update root .env
   const rootEnvPath = path.join(__dirname, '.env');
   let rootEnv = fs.readFileSync(rootEnvPath, 'utf8');
-  rootEnv = rootEnv.replace(/STRIPE_GLOBAL_MONTHLY_PRICE_ID=.*/, `STRIPE_GLOBAL_MONTHLY_PRICE_ID=${globalMonthly.id}`);
-  rootEnv = rootEnv.replace(/STRIPE_GLOBAL_YEARLY_PRICE_ID=.*/, `STRIPE_GLOBAL_YEARLY_PRICE_ID=${globalYearly.id}`);
-  rootEnv = rootEnv.replace(/STRIPE_BD_MONTHLY_PRICE_ID=.*/, `STRIPE_BD_MONTHLY_PRICE_ID=${bdMonthly.id}`);
-  rootEnv = rootEnv.replace(/STRIPE_BD_YEARLY_PRICE_ID=.*/, `STRIPE_BD_YEARLY_PRICE_ID=${bdYearly.id}`);
+  rootEnv = rootEnv.replace(
+    /STRIPE_GLOBAL_MONTHLY_PRICE_ID=.*/,
+    `STRIPE_GLOBAL_MONTHLY_PRICE_ID=${globalMonthly.id}`,
+  );
+  rootEnv = rootEnv.replace(
+    /STRIPE_GLOBAL_YEARLY_PRICE_ID=.*/,
+    `STRIPE_GLOBAL_YEARLY_PRICE_ID=${globalYearly.id}`,
+  );
+  rootEnv = rootEnv.replace(
+    /STRIPE_BD_MONTHLY_PRICE_ID=.*/,
+    `STRIPE_BD_MONTHLY_PRICE_ID=${bdMonthly.id}`,
+  );
+  rootEnv = rootEnv.replace(
+    /STRIPE_BD_YEARLY_PRICE_ID=.*/,
+    `STRIPE_BD_YEARLY_PRICE_ID=${bdYearly.id}`,
+  );
   fs.writeFileSync(rootEnvPath, rootEnv);
 
   console.log('.env files updated successfully!');

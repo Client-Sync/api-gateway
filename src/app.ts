@@ -83,7 +83,7 @@ if (env.nodeEnv === 'development') {
 
 app.use(`${API_PREFIX}/auth`, authRoutes);
 app.use(`${API_PREFIX}/users`, userRoutes);
-app.use(`${API_PREFIX}/organizations`, stripeRoutes);
+app.use(`${API_PREFIX}/organizations`, stripeRoutes); // includes public /plans
 app.use(`${API_PREFIX}/organizations`, organizationRoutes);
 app.use(`${API_PREFIX}/organizations`, projectRoutes);
 app.use(`${API_PREFIX}/organizations`, notificationRoutes);
