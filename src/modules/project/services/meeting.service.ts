@@ -523,7 +523,14 @@ export class MeetingService extends BaseService {
           fileName,
         };
       } catch (e: any) {
-        if (e.message?.includes('egress service not found')) {
+        const isEgressUnavailable =
+          e.message?.toLowerCase().includes('egress service not found') ||
+          e.message?.toLowerCase().includes('no response from servers') ||
+          e.message?.toLowerCase().includes('connection refused') ||
+          e.message?.toLowerCase().includes('failed to connect') ||
+          e.message?.toLowerCase().includes('twirp error');
+
+        if (isEgressUnavailable) {
           return {
             success: true,
             simulated: true,

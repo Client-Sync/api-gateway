@@ -1,41 +1,39 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
+import { validateFileType } from '../../../common/middleware/file-validation.middleware.js';
 import { SubscriptionMiddleware } from '../../../common/middleware/subscription.middleware.js';
 import { upload } from '../../../common/middleware/upload.middleware.js';
-import { validateFileType } from '../../../common/middleware/file-validation.middleware.js';
 import { ValidateMiddleware } from '../../../common/middleware/validate.middleware.js';
-import { CommentController } from '../controllers/comment.controller.js';
-import { FileController } from '../controllers/file.controller.js';
-import { ProjectController } from '../controllers/project.controller.js';
-import { ProjectMemberController } from '../controllers/project-member.controller.js';
-import { TaskController } from '../controllers/task.controller.js';
-import { SearchController } from '../controllers/search.controller.js';
-import { LabelController } from '../controllers/label.controller.js';
-import { TimeEntryController } from '../controllers/time-entry.controller.js';
-import { DependencyController } from '../controllers/dependency.controller.js';
-import { TaskHistoryController } from '../controllers/task-history.controller.js';
-import { SprintController } from '../controllers/sprint.controller.js';
-import { CustomFieldController } from '../controllers/custom-field.controller.js';
 import { AutomationController } from '../controllers/automation.controller.js';
 import { ChecklistController } from '../controllers/checklist.controller.js';
-import { SavedViewController } from '../controllers/saved-view.controller.js';
+import { CommentController } from '../controllers/comment.controller.js';
+import { CustomFieldController } from '../controllers/custom-field.controller.js';
+import { DependencyController } from '../controllers/dependency.controller.js';
+import { FileController } from '../controllers/file.controller.js';
+import { LabelController } from '../controllers/label.controller.js';
+import { ProjectMemberController } from '../controllers/project-member.controller.js';
 import { ProjectTemplateController } from '../controllers/project-template.controller.js';
-import { ProjectAuthMiddleware } from '../../../common/middleware/project-auth.middleware.js';
-import { ProjectRole } from '../entities/project-member.entity.js';
+import { ProjectController } from '../controllers/project.controller.js';
+import { SavedViewController } from '../controllers/saved-view.controller.js';
+import { SearchController } from '../controllers/search.controller.js';
+import { SprintController } from '../controllers/sprint.controller.js';
+import { TaskHistoryController } from '../controllers/task-history.controller.js';
+import { TaskController } from '../controllers/task.controller.js';
+import { TimeEntryController } from '../controllers/time-entry.controller.js';
 
 import {
   createProjectSchema,
   updateProjectSchema,
 } from '../validation/project.validation.js';
 
-import { MeetingController } from '../controllers/meeting.controller.js';
-import { InvoiceController } from '../controllers/invoice.controller.js';
 import {
-  mutationRateLimiter,
   authRateLimiter,
+  mutationRateLimiter,
 } from '../../../common/middleware/rate-limiter.middleware.js';
 import { StripeController } from '../../organization/controllers/stripe.controller.js';
+import { InvoiceController } from '../controllers/invoice.controller.js';
+import { MeetingController } from '../controllers/meeting.controller.js';
 
 const router = Router();
 const controller = new ProjectController();
@@ -139,6 +137,55 @@ router.post(
   AuthMiddleware.authorize('projects:manage'),
   ValidateMiddleware.validate(createProjectSchema),
   controller.create,
+);
+
+// ── Project Templates ──
+router.get(
+  '/:orgId/projects/templates',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  templateController.list,
+);
+
+router.post(
+  '/:orgId/projects/templates',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  templateController.create,
+);
+
+router.post(
+  '/:orgId/projects/templates/from-project',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  templateController.createFromProject,
+);
+
+router.post(
+  '/:orgId/projects/templates/deploy',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  templateController.deploy,
+);
+
+router.get(
+  '/:orgId/projects/templates/:id',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  templateController.getById,
+);
+
+router.delete(
+  '/:orgId/projects/templates/:id',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:manage'),
+  templateController.delete,
 );
 
 router.get(
@@ -922,55 +969,6 @@ router.delete(
   SubscriptionMiddleware.requireFeature('automations'),
   AuthMiddleware.authorize('projects:manage'),
   automationController.delete,
-);
-
-// ── Project Templates ──
-router.get(
-  '/:orgId/projects/templates',
-  AuthMiddleware.authenticate,
-  AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:read'),
-  templateController.list,
-);
-
-router.post(
-  '/:orgId/projects/templates',
-  AuthMiddleware.authenticate,
-  AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:manage'),
-  templateController.create,
-);
-
-router.post(
-  '/:orgId/projects/templates/from-project',
-  AuthMiddleware.authenticate,
-  AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:manage'),
-  templateController.createFromProject,
-);
-
-router.post(
-  '/:orgId/projects/templates/deploy',
-  AuthMiddleware.authenticate,
-  AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:manage'),
-  templateController.deploy,
-);
-
-router.get(
-  '/:orgId/projects/templates/:id',
-  AuthMiddleware.authenticate,
-  AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:read'),
-  templateController.getById,
-);
-
-router.delete(
-  '/:orgId/projects/templates/:id',
-  AuthMiddleware.authenticate,
-  AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:manage'),
-  templateController.delete,
 );
 
 export default router;

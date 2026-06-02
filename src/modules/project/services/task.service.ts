@@ -259,6 +259,22 @@ export class TaskService extends BaseService {
 
   async createTask(data: any) {
     return this.safeExecute(async () => {
+      // Sanitize empty-string UUID fields to null to prevent PostgreSQL cast errors
+      const uuidFields = [
+        'assigneeId',
+        'sprintId',
+        'parentTaskId',
+        'approvedBy',
+      ];
+      for (const field of uuidFields) {
+        if (data[field] !== undefined && !data[field]) {
+          data[field] = null;
+        }
+      }
+      if (data.assigneeIds) {
+        data.assigneeIds = data.assigneeIds.filter((id: string) => !!id);
+      }
+
       const project = await this.projectRepo.findOne({
         where: { id: data.projectId, organizationId: data.organizationId },
       });
@@ -433,6 +449,22 @@ export class TaskService extends BaseService {
     userId?: string,
   ) {
     return this.safeExecute(async () => {
+      // Sanitize empty-string UUID fields to null to prevent PostgreSQL cast errors
+      const uuidFields = [
+        'assigneeId',
+        'sprintId',
+        'parentTaskId',
+        'approvedBy',
+      ];
+      for (const field of uuidFields) {
+        if (data[field] !== undefined && !data[field]) {
+          data[field] = null;
+        }
+      }
+      if (data.assigneeIds) {
+        data.assigneeIds = data.assigneeIds.filter((id: string) => !!id);
+      }
+
       const task = await this.repo.findOne({ where: { id, organizationId } });
       if (!task) throw new Error('Task not found');
 

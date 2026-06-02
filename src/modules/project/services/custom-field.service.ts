@@ -30,6 +30,10 @@ export class CustomFieldService extends BaseService {
     organizationId: string;
   }) {
     return this.safeExecute(async () => {
+      // Normalize frontend alias: DROPDOWN is stored as SELECT in the database
+      if ((data.type as string) === 'DROPDOWN') {
+        data.type = CustomFieldType.SELECT;
+      }
       const field = this.fieldRepo.create(data);
       return this.fieldRepo.save(field);
     }, 'CustomFieldService.create');
@@ -41,6 +45,10 @@ export class CustomFieldService extends BaseService {
     data: { name?: string; type?: CustomFieldType; options?: string[] },
   ) {
     return this.safeExecute(async () => {
+      // Normalize frontend alias: DROPDOWN is stored as SELECT in the database
+      if ((data.type as string) === 'DROPDOWN') {
+        data.type = CustomFieldType.SELECT;
+      }
       const field = await this.fieldRepo.findOne({
         where: { id, organizationId },
       });
