@@ -22,12 +22,18 @@ export class ActivityController extends BaseController {
         success: true,
         statusCode: 200,
         message: 'Activity logs retrieved successfully',
-        data: result.data,
+        data: {
+          data: result.data,
+          metadata: {
+            total: result.total,
+            page: result.page,
+            limit: result.limit,
+            totalPages: result.totalPages,
+          },
+        },
         meta: {
-          total: result.total,
-          page: result.page,
-          limit: result.limit,
-          totalPages: result.totalPages,
+          timestamp: new Date().toISOString(),
+          path: req.originalUrl,
         },
         [FORMATTED_RESPONSE]: true,
       });
@@ -82,12 +88,18 @@ export class ActivityController extends BaseController {
         success: true,
         statusCode: 200,
         message: 'Audit logs retrieved successfully',
-        data: result.data,
+        data: {
+          data: result.data,
+          metadata: {
+            total: result.total,
+            page: result.page,
+            limit: result.limit,
+            totalPages: result.totalPages,
+          },
+        },
         meta: {
-          total: result.total,
-          page: result.page,
-          limit: result.limit,
-          totalPages: result.totalPages,
+          timestamp: new Date().toISOString(),
+          path: req.originalUrl,
         },
         [FORMATTED_RESPONSE]: true,
       });
