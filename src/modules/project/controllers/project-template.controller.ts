@@ -9,7 +9,7 @@ export class ProjectTemplateController extends BaseController {
 
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.list(req.organizationId!);
+      const result = await this.service.list((req.organizationId as string));
       return this.sendResponse(res, result, 'Templates retrieved successfully');
     } catch (err) {
       return next(err);
@@ -19,8 +19,8 @@ export class ProjectTemplateController extends BaseController {
   getById = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getById(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Template retrieved successfully');
     } catch (err) {
@@ -30,7 +30,7 @@ export class ProjectTemplateController extends BaseController {
 
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.create(req.organizationId!, req.body);
+      const result = await this.service.create((req.organizationId as string), req.body);
       return this.sendResponse(
         res,
         result,
@@ -51,7 +51,7 @@ export class ProjectTemplateController extends BaseController {
       const { projectId, name, description } = req.body;
       const result = await this.service.createFromProject(
         projectId,
-        req.organizationId!,
+        (req.organizationId as string),
         name,
         description,
       );
@@ -70,7 +70,7 @@ export class ProjectTemplateController extends BaseController {
     try {
       const { templateId, name, projectKey, isPrivate, category } = req.body;
       const result = await this.service.deploy(
-        req.organizationId!,
+        (req.organizationId as string),
         templateId,
         { name, projectKey, isPrivate, category },
         req.user!.id,
@@ -89,8 +89,8 @@ export class ProjectTemplateController extends BaseController {
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.delete(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Template deleted successfully');
     } catch (err) {

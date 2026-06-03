@@ -341,4 +341,27 @@ export class EmailService {
       invoiceUrl ?? undefined,
     );
   }
+
+  // Fix #16: Trial lifecycle emails
+  async sendTrialExpiredNotification(email: string) {
+    return this.sendBillingNotification(
+      email,
+      'Your Trial Has Expired',
+      'Trial Ended',
+      'Your trial period has ended and your workspace has been downgraded to the Free plan. Upgrade anytime to restore all PRO features — your data is safe.',
+      'Upgrade to PRO',
+      `${env.frontendUrl}/dashboard/billing`,
+    );
+  }
+
+  async sendTrialExpiringReminder(email: string, daysLeft: number) {
+    return this.sendBillingNotification(
+      email,
+      `${daysLeft} day${daysLeft === 1 ? '' : 's'} left on your trial`,
+      'Trial Ending Soon',
+      `Your Professional trial expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. Upgrade now to keep unlimited projects, team members, and all premium features.`,
+      'Upgrade Now',
+      `${env.frontendUrl}/dashboard/billing`,
+    );
+  }
 }

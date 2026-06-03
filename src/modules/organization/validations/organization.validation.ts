@@ -22,11 +22,15 @@ export class OrganizationValidation {
   static update = z.object({
     name: z.string().min(2).max(255).trim().optional(),
     description: z.string().max(1000).nullable().optional(),
-    logoUrl: z.string().url('Invalid logo URL').optional(),
+    logoUrl: z.string().url('Invalid logo URL').optional().or(z.literal('')),
     themeColor: z
       .string()
       .regex(/^#[0-9A-F]{6}$/i, 'Invalid hex color')
       .optional(),
+    companyEmail: z.string().email('Invalid email address').optional().or(z.literal('')),
+    websiteUrl: z.string().url('Invalid website URL').optional().or(z.literal('')),
+    companyAddress: z.string().max(1000).optional().or(z.literal('')),
+    taxId: z.string().max(100).optional().or(z.literal('')),
   });
 
   static addMember = z.object({

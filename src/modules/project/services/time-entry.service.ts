@@ -22,7 +22,9 @@ export class TimeEntryService extends BaseService {
   async listByTask(taskId: string, organizationId: string) {
     return this.repo.find({
       where: { taskId, organizationId },
-      relations: ['user'],
+      relations: {
+        user: true
+      } as any,
       order: { date: 'DESC', createdAt: 'DESC' },
     });
   }
@@ -94,7 +96,9 @@ export class TimeEntryService extends BaseService {
 
       return this.repo.findOne({
         where: { id: running.id },
-        relations: ['user'],
+        relations: {
+        user: true
+      } as any,
       });
     }, 'TimeEntryService.stopTimer');
   }

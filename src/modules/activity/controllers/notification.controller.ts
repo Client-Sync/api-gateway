@@ -11,11 +11,11 @@ export class NotificationController extends BaseController {
     try {
       const result = await this.service.listByUser(
         req.user!.id,
-        req.organizationId!,
+        (req.organizationId as string),
       );
       const unreadCount = await this.service.getUnreadCount(
         req.user!.id,
-        req.organizationId!,
+        (req.organizationId as string),
       );
 
       return this.sendResponse(
@@ -39,7 +39,7 @@ export class NotificationController extends BaseController {
 
   markRead = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.markAsRead(req.params.id, req.user!.id);
+      const result = await this.service.markAsRead(req.params.id as string, req.user!.id);
       return this.sendResponse(res, result, 'Notification marked as read');
     } catch (err) {
       return next(err);
@@ -48,7 +48,7 @@ export class NotificationController extends BaseController {
 
   markAllRead = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.markAllAsRead(req.user!.id, req.organizationId!);
+      await this.service.markAllAsRead(req.user!.id, (req.organizationId as string));
       return this.sendResponse(res, null, 'All notifications marked as read');
     } catch (err) {
       return next(err);

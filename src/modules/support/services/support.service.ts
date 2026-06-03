@@ -37,7 +37,10 @@ export class SupportService extends BaseService {
   async adminListAllTickets(page = 0, limit = 20) {
     return this.safeExecute(async () => {
       const [tickets, total] = await this.ticketRepo.findAndCount({
-        relations: ['user', 'organization'],
+        relations: {
+          user: true,
+          organization: true
+        } as any,
         order: { priority: 'DESC', createdAt: 'DESC' },
         skip: page * limit,
         take: limit,

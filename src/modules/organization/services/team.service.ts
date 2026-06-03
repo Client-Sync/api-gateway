@@ -46,7 +46,11 @@ export class TeamService extends BaseService {
     this.safeExecute(async () => {
       return this.repo.find({
         where: { organizationId },
-        relations: ['members', 'members.user'],
+        relations: {
+          members: {
+            user: true
+          }
+        } as any,
         order: { name: 'ASC' },
       });
     }, 'TeamService.listTeams');
@@ -55,7 +59,11 @@ export class TeamService extends BaseService {
     this.safeExecute(async () => {
       const team = await this.repo.findOne({
         where: { id: teamId },
-        relations: ['members', 'members.user'],
+        relations: {
+          members: {
+            user: true
+          }
+        } as any,
       });
       if (!team) throw new AppError('Team not found', 404);
       return team;

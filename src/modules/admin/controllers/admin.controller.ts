@@ -70,9 +70,9 @@ export class AdminController extends BaseController {
       const { adminResponse } = req.body;
 
       const ticketRepo = AppDataSource.getRepository(SupportTicket);
-      const ticket = await ticketRepo.findOneBy({ id });
+      const ticket = await ticketRepo.findOneBy({ id: id as string });
 
-      const result = await this.service.resolveTicket(id, adminResponse);
+      const result = await this.service.resolveTicket(id as string, adminResponse);
 
       if (ticket) {
         const clientIp =

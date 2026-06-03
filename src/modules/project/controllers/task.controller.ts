@@ -10,8 +10,8 @@ export class TaskController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        req.organizationId as string,
         req.query,
       );
       return this.sendResponse(res, result, 'Tasks retrieved successfully');
@@ -23,8 +23,8 @@ export class TaskController extends BaseController {
   getById = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getTaskById(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Task retrieved successfully');
     } catch (err) {
@@ -35,8 +35,8 @@ export class TaskController extends BaseController {
   listPublic = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listPublicByProject(
-        req.params.projectId,
-        req.params.slug,
+        req.params.projectId as string,
+        req.params.slug as string,
       );
       return this.sendResponse(res, result, 'Tasks retrieved successfully');
     } catch (err) {
@@ -47,9 +47,9 @@ export class TaskController extends BaseController {
   approvePublic = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.approvePublicTask(
-        req.params.id,
-        req.params.projectId,
-        req.params.slug,
+        req.params.id as string,
+        req.params.projectId as string,
+        req.params.slug as string,
         req.body.clientName,
       );
       return this.sendResponse(res, result, 'Task approved');
@@ -62,8 +62,8 @@ export class TaskController extends BaseController {
     try {
       const result = await this.service.createTask({
         ...req.body,
-        projectId: req.params.projectId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        organizationId: req.organizationId as string,
         createdBy: req.user!.id,
       });
       return this.sendResponse(res, result, 'Task created successfully', 201);
@@ -75,8 +75,8 @@ export class TaskController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateTask(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        req.organizationId as string,
         req.body,
         req.user?.id,
       );
@@ -89,8 +89,8 @@ export class TaskController extends BaseController {
   approve = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.approveTask(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        req.organizationId as string,
         req.user!.id,
       );
       return this.sendResponse(res, result, 'Task approved');
@@ -102,8 +102,8 @@ export class TaskController extends BaseController {
   reject = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.rejectTask(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        req.organizationId as string,
         req.user!.id,
       );
       return this.sendResponse(
@@ -119,8 +119,8 @@ export class TaskController extends BaseController {
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
       await this.service.deleteTask(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        req.organizationId as string,
         req.user!.id,
       );
       return this.sendResponse(res, null, 'Task deleted successfully');
@@ -132,7 +132,7 @@ export class TaskController extends BaseController {
   bulkUpdate = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.bulkUpdate(
-        req.organizationId!,
+        req.organizationId as string,
         req.body,
       );
       return this.sendResponse(res, result, 'Tasks updated successfully');
@@ -144,8 +144,8 @@ export class TaskController extends BaseController {
   exportCsv = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { headers, rows } = await this.service.getTasksCsvData(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        req.organizationId as string,
       );
 
       const escapeCsvValue = (val: string): string => {
@@ -165,7 +165,7 @@ export class TaskController extends BaseController {
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="project-${req.params.projectId}-tasks.csv"`,
+        `attachment; filename="project-${req.params.projectId as string}-tasks.csv"`,
       );
 
       // Write headers

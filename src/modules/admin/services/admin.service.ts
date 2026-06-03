@@ -69,7 +69,9 @@ export class AdminService extends BaseService {
   async getAllOrganizations() {
     return this.safeExecute(async () => {
       return this.orgRepo.find({
-        relations: ['subscription'],
+        relations: {
+          subscription: true
+        } as any,
         order: { createdAt: 'DESC' },
       });
     }, 'AdminService.getAllOrganizations');
@@ -80,7 +82,10 @@ export class AdminService extends BaseService {
       const { SupportTicket } =
         await import('../../support/entities/support-ticket.entity.js');
       return AppDataSource.getRepository(SupportTicket).find({
-        relations: ['user', 'organization'],
+        relations: {
+          user: true,
+          organization: true
+        } as any,
         order: { createdAt: 'DESC' },
       });
     }, 'AdminService.getSupportTickets');

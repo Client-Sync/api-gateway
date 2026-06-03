@@ -10,8 +10,8 @@ export class LabelController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Labels retrieved successfully');
     } catch (err) {
@@ -23,8 +23,8 @@ export class LabelController extends BaseController {
     try {
       const result = await this.service.create({
         ...req.body,
-        projectId: req.params.projectId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        organizationId: (req.organizationId as string),
       });
       return this.sendResponse(res, result, 'Label created successfully', 201);
     } catch (err) {
@@ -35,8 +35,8 @@ export class LabelController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.update(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.body,
       );
       return this.sendResponse(res, result, 'Label updated successfully');
@@ -47,7 +47,7 @@ export class LabelController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.delete(req.params.id, req.organizationId!);
+      await this.service.delete(req.params.id as string, (req.organizationId as string));
       return this.sendResponse(res, null, 'Label deleted successfully');
     } catch (err) {
       return next(err);
@@ -57,8 +57,8 @@ export class LabelController extends BaseController {
   listByTask = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByTask(
-        req.params.taskId,
-        req.organizationId!,
+        req.params.taskId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(
         res,
@@ -73,9 +73,9 @@ export class LabelController extends BaseController {
   addToTask = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.addToTask(
-        req.params.taskId,
+        req.params.taskId as string,
         req.body.labelId,
-        req.organizationId!,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Label added to task', 201);
     } catch (err) {
@@ -86,9 +86,9 @@ export class LabelController extends BaseController {
   removeFromTask = async (req: Request, res: Response, next: NextFunction) => {
     try {
       await this.service.removeFromTask(
-        req.params.taskId,
-        req.params.labelId,
-        req.organizationId!,
+        req.params.taskId as string,
+        req.params.labelId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, null, 'Label removed from task');
     } catch (err) {

@@ -8,7 +8,7 @@ export class InvitationController extends BaseController {
   invite = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { email, role } = req.body;
-      const orgId = req.params.id;
+      const orgId = req.params.id as string;
       const invitedBy = (req as any).user.id;
 
       const invitation = await this.invitationService.invite({
@@ -31,7 +31,7 @@ export class InvitationController extends BaseController {
 
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const invitations = await this.invitationService.list(req.params.id);
+      const invitations = await this.invitationService.list(req.params.id as string);
       return this.sendResponse(res, invitations);
     } catch (err) {
       return next(err);
@@ -41,7 +41,7 @@ export class InvitationController extends BaseController {
   revoke = async (req: Request, res: Response, next: NextFunction) => {
     try {
       await this.invitationService.revoke(
-        req.params.invitationId,
+        req.params.invitationId as string,
         (req as any).organizationId!,
       );
       return this.sendResponse(res, null, 'Invitation revoked successfully');
@@ -53,7 +53,7 @@ export class InvitationController extends BaseController {
   resend = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.invitationService.resend(
-        req.params.invitationId,
+        req.params.invitationId as string,
         (req as any).organizationId!,
       );
       return this.sendResponse(res, result, 'Invitation resent successfully');
@@ -65,7 +65,7 @@ export class InvitationController extends BaseController {
   getByToken = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const invitation = await this.invitationService.getByToken(
-        req.params.token,
+        req.params.token as string,
       );
       return this.sendResponse(res, invitation);
     } catch (err) {

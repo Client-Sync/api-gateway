@@ -80,7 +80,9 @@ export class AuthRepository {
         revokedAt: IsNull(),
         expiresAt: MoreThan(new Date()),
       },
-      relations: ['user'],
+      relations: {
+        user: true
+      } as any,
     });
   }
 

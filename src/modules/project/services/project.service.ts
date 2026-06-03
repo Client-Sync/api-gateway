@@ -3,6 +3,7 @@ import { AppError } from '../../../common/exceptions/app-error.js';
 import { ProjectRepository } from '../repositories/project.repository.js';
 import { Project, ProjectStatus } from '../entities/project.entity.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
+import { UsageCacheService } from '../../../common/services/usage-cache.service.js';
 
 export class ProjectService extends BaseService {
   constructor(
@@ -91,21 +92,25 @@ export class ProjectService extends BaseService {
   ) =>
     this.safeExecute(async () => {
       const { AppDataSource } = await import('../../../config/data-source.js');
-      const { BILLING_CONFIG } =
-        await import('../../../config/billing.config.js');
+      const { Plan } = await import('../../organization/entities/plan.entity.js');
 
       const sub = await AppDataSource.getRepository('subscriptions').findOne({
         where: { organizationId: data.organizationId },
       });
-      const plan =
+      const planName =
         (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING'
           ? (sub as any).plan
           : 'FREE';
-      const limit =
-        BILLING_CONFIG.LIMITS[plan as keyof typeof BILLING_CONFIG.LIMITS]
-          ?.MAX_PROJECTS || BILLING_CONFIG.LIMITS.FREE.MAX_PROJECTS;
 
-      if (limit !== Infinity) {
+      const planRepo = AppDataSource.getRepository(Plan);
+      let planDetails = await planRepo.findOne({ where: { name: planName } });
+      if (!planDetails && planName === 'BASIC') {
+        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
+      }
+
+      const limit = planDetails?.includedProjects ?? 3;
+
+      if (limit < 999999) {
         const currentCount = await AppDataSource.getRepository(
           'projects',
         ).count({
@@ -113,7 +118,7 @@ export class ProjectService extends BaseService {
         });
         if (currentCount >= limit) {
           throw new AppError(
-            `Project limit reached for ${plan} plan. Please upgrade to create more projects.`,
+            `Project limit reached for ${planName} plan (${limit} projects max). Please upgrade to create more projects.`,
             403,
           );
         }
@@ -127,6 +132,10 @@ export class ProjectService extends BaseService {
         `Project created: ${project.id} in org: ${data.organizationId}`,
       );
 
+      // Seed default workflow statuses for the new project
+      const { WorkflowStatusService } = await import('./workflow-status.service.js');
+      await new WorkflowStatusService().seedDefaults(project.id, data.organizationId);
+
       await this.activityService.log({
         organizationId: data.organizationId,
         userId: data.createdBy,
@@ -135,6 +144,9 @@ export class ProjectService extends BaseService {
         resourceId: project.id,
         metadata: { name: project.name },
       });
+
+      // Fix #6: Invalidate project count cache
+      await UsageCacheService.invalidateProjects(data.organizationId);
 
       return project;
     }, 'ProjectService.createProject');
@@ -163,6 +175,8 @@ export class ProjectService extends BaseService {
       if (!success) {
         throw new AppError('Project not found', 404);
       }
+      // Fix #6: Invalidate project count cache
+      await UsageCacheService.invalidateProjects(organizationId);
     }, 'ProjectService.deleteProject');
 
   archiveProject = (id: string, organizationId: string, userId: string) =>
@@ -183,6 +197,9 @@ export class ProjectService extends BaseService {
         resourceId: id,
         metadata: { name: project.name },
       });
+
+      // Fix #6: Invalidate project count cache
+      await UsageCacheService.invalidateProjects(organizationId);
 
       return project;
     }, 'ProjectService.archiveProject');
@@ -205,6 +222,9 @@ export class ProjectService extends BaseService {
         resourceId: id,
         metadata: { name: project.name },
       });
+
+      // Fix #6: Invalidate project count cache
+      await UsageCacheService.invalidateProjects(organizationId);
 
       return project;
     }, 'ProjectService.unarchiveProject');

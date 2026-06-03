@@ -20,6 +20,14 @@ router.post(
 );
 
 router.post(
+  '/:id/stripe/verify-session',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('billing:manage'),
+  controller.verifySession,
+);
+
+router.post(
   '/:id/stripe/portal',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,

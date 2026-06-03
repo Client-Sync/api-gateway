@@ -103,6 +103,10 @@ export class Task extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   description?: string;
 
+  // Fix #20: Block-based rich text editor support (Tiptap/Plate JSON)
+  @Column({ name: 'description_json', type: 'jsonb', nullable: true })
+  descriptionJson?: Record<string, any>;
+
   @Column({
     type: 'enum',
     enum: TaskStatus,

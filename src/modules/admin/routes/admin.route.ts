@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
 import { AdminController } from '../controllers/admin.controller.js';
+import { AdminBillingController } from '../controllers/admin-billing.controller.js';
 
 const router = Router();
 const controller = new AdminController();
+const billingController = new AdminBillingController();
 
 router.get(
   '/stats',
@@ -40,4 +42,41 @@ router.patch(
   controller.resolveTicket,
 );
 
+// ── Super Admin Billing & Pricing Console Endpoints ─────────────────────────
+router.get(
+  '/billing/plans',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.superAdminOnly,
+  billingController.listPlans,
+);
+
+router.post(
+  '/billing/plans',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.superAdminOnly,
+  billingController.createOrUpdatePlan,
+);
+
+router.patch(
+  '/organizations/:id/billing',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.superAdminOnly,
+  billingController.overrideTenantBilling,
+);
+
+router.post(
+  '/invoices/:id/refund',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.superAdminOnly,
+  billingController.refundInvoice,
+);
+
+router.get(
+  '/billing/analytics',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.superAdminOnly,
+  billingController.getBillingAnalytics,
+);
+
 export default router;
+

@@ -1,11 +1,13 @@
 import jwt from 'jsonwebtoken';
 import http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { Logger } from '../common/logger/logger.js';
 import { env } from './env.js';
 import { AppDataSource } from './data-source.js';
 import { OrganizationMember } from '../modules/organization/entities/organization-member.entity.js';
 import { ProjectMember } from '../modules/project/entities/project-member.entity.js';
+import { redis } from './redis.js';
 
 let io: SocketIOServer;
 
@@ -16,6 +18,16 @@ export function initSocket(server: http.Server) {
       methods: ['GET', 'POST'],
     },
   });
+
+  // Fix #7: Attach Redis adapter for multi-instance room synchronization
+  try {
+    const pubClient = redis.duplicate();
+    const subClient = redis.duplicate();
+    io.adapter(createAdapter(pubClient, subClient));
+    Logger.info('[Socket] Redis adapter attached — rooms are distributed');
+  } catch (err) {
+    Logger.warn(`[Socket] Redis adapter failed to attach — falling back to in-memory (single-instance only): ${err}`);
+  }
 
   io.use((socket, next) => {
     const token = socket.handshake.auth.token;

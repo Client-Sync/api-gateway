@@ -63,7 +63,9 @@ export class AnalyticsService extends BaseService {
         where: { organizationId },
         order: { createdAt: 'DESC' },
         take: 8,
-        relations: ['user'],
+        relations: {
+          user: true
+        } as any,
       }),
       this.subRepo.findOne({ where: { organizationId } }),
       this.projectRepo.find({ where: { organizationId, isArchived: false } }),
@@ -94,7 +96,9 @@ export class AnalyticsService extends BaseService {
           },
           order: { dueDate: 'ASC' },
           take: 5,
-          relations: ['project'],
+          relations: {
+            project: true
+          } as any,
         }),
         this.taskRepo.find({
           where: {
@@ -106,7 +110,9 @@ export class AnalyticsService extends BaseService {
           },
           order: { dueDate: 'DESC' },
           take: 5,
-          relations: ['project'],
+          relations: {
+            project: true
+          } as any,
         }),
         this.taskRepo.find({
           where: {
@@ -117,7 +123,9 @@ export class AnalyticsService extends BaseService {
           },
           order: { priority: 'DESC', createdAt: 'DESC' },
           take: 5,
-          relations: ['project'],
+          relations: {
+            project: true
+          } as any,
         }),
       ]);
 
@@ -132,13 +140,20 @@ export class AnalyticsService extends BaseService {
       },
       order: { scheduledAt: 'ASC' },
       take: 5,
-      relations: ['project'],
+      relations: {
+            project: true
+          } as any,
     });
 
     // 4. Fetch Active & Recently Active Members
     const activeMembers = await this.memberRepo.find({
       where: { organizationId, deletedAt: IsNull() },
-      relations: ['user', 'roles', 'roles.role'],
+      relations: {
+        user: true,
+        roles: {
+          role: true
+        }
+      } as any,
       order: { updatedAt: 'DESC' },
       take: 10,
     });

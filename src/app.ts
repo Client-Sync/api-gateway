@@ -32,9 +32,18 @@ app.use(
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   }),
 );
+// Fix #3: Reject wildcard CORS in production
+const corsOrigin = env.cors.origin;
+if (env.isProduction && corsOrigin === '*') {
+  console.error(
+    '🔴 FATAL: CORS_ORIGIN cannot be "*" in production. Set it to your frontend domain(s).',
+  );
+  process.exit(1);
+}
+
 app.use(
   cors({
-    origin: env.cors.origin === '*' ? '*' : env.cors.origin.split(','),
+    origin: corsOrigin === '*' ? '*' : corsOrigin.split(','),
     credentials: true,
   }),
 );
@@ -42,8 +51,8 @@ app.use(
 app.use(
   rateLimit({
     windowMs: env.rateLimit.windowMs,
-    max: env.isDevelopment ? 999999 : env.rateLimit.max,
-    skip: () => env.isDevelopment,
+    max: env.isDevelopment ? 10000 : env.rateLimit.max,
+    // Don't fully skip in dev — use a high limit instead so the system is still exercised
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -62,6 +71,7 @@ app.post(
   stripeController.webhook,
 );
 
+app.use(`${API_PREFIX}/organizations/:orgId/projects/import`, express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 

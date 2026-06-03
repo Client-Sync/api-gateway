@@ -20,7 +20,7 @@ export class ProjectController extends BaseController {
 
       const includeArchived = req.query.includeArchived === 'true';
       const result = await this.service.getProjects(
-        req.organizationId!,
+        (req.organizationId as string),
         req.user!.id,
         hasGlobalAccess,
         includeArchived,
@@ -43,8 +43,8 @@ export class ProjectController extends BaseController {
         evaluatePermissions(req.membership?.permissions || [], 'projects:*');
 
       const result = await this.service.getProjectById(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.user!.id,
         hasGlobalAccess,
       );
@@ -58,7 +58,7 @@ export class ProjectController extends BaseController {
     try {
       const result = await this.service.createProject({
         ...req.body,
-        organizationId: req.organizationId!,
+        organizationId: (req.organizationId as string),
         createdBy: req.user!.id,
       });
       return this.sendResponse(
@@ -75,8 +75,8 @@ export class ProjectController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateProject(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.body,
       );
       return this.sendResponse(res, result, 'Project updated successfully');
@@ -86,7 +86,7 @@ export class ProjectController extends BaseController {
   };
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.deleteProject(req.params.id, req.organizationId!);
+      await this.service.deleteProject(req.params.id as string, (req.organizationId as string));
       return this.sendResponse(res, null, 'Project deleted successfully');
     } catch (err) {
       return next(err);
@@ -95,8 +95,8 @@ export class ProjectController extends BaseController {
   archive = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.archiveProject(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(res, result, 'Project archived successfully');
@@ -108,8 +108,8 @@ export class ProjectController extends BaseController {
   unarchive = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.unarchiveProject(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(res, result, 'Project restored successfully');
@@ -120,7 +120,7 @@ export class ProjectController extends BaseController {
 
   listPublic = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.getPublicProjects(req.params.slug);
+      const result = await this.service.getPublicProjects(req.params.slug as string);
       return this.sendResponse(
         res,
         result,
@@ -134,8 +134,8 @@ export class ProjectController extends BaseController {
   getPublicById = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getPublicProjectById(
-        req.params.slug,
-        req.params.id,
+        req.params.slug as string,
+        req.params.id as string,
       );
       return this.sendResponse(
         res,

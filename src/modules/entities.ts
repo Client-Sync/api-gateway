@@ -9,6 +9,7 @@ import { RolePermission } from './organization/entities/role-permission.entity.j
 import { Role } from './organization/entities/role.entity.js';
 import { Subscription } from './organization/entities/subscription.entity.js';
 import { StripeEvent } from './organization/entities/stripe-event.entity.js';
+import { Plan } from './organization/entities/plan.entity.js';
 import { UserRole } from './organization/entities/user-role.entity.js';
 import { Team } from './organization/entities/team.entity.js';
 import { Comment } from './project/entities/comment.entity.js';
@@ -32,6 +33,8 @@ import { CustomFieldValue } from './project/entities/custom-field-value.entity.j
 import { Automation } from './project/entities/automation.entity.js';
 import { ProjectTemplate } from './project/entities/project-template.entity.js';
 import { TaskRecurrence } from './project/entities/task-recurrence.entity.js';
+import { WorkflowStatus } from './project/entities/workflow-status.entity.js';
+import { DashboardWidget } from './project/entities/dashboard-widget.entity.js';
 import { SupportTicket } from './support/entities/support-ticket.entity.js';
 import { User } from './user/entities/user.entity.js';
 
@@ -47,6 +50,7 @@ export const entities = [
   Role,
   Subscription,
   StripeEvent,
+  Plan,
   UserRole,
   Team,
   Comment,
@@ -70,6 +74,9 @@ export const entities = [
   Automation,
   ProjectTemplate,
   TaskRecurrence,
+  WorkflowStatus,
+  DashboardWidget,
   SupportTicket,
   User,
 ];
+

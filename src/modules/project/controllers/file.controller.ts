@@ -14,8 +14,8 @@ export class FileController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
         req.query.taskId as string,
       );
       return this.sendResponse(res, result, 'Files retrieved successfully');
@@ -27,8 +27,8 @@ export class FileController extends BaseController {
   listPublic = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listPublicByProject(
-        req.params.projectId,
-        req.params.slug,
+        req.params.projectId as string,
+        req.params.slug as string,
       );
       return this.sendResponse(res, result, 'Files retrieved successfully');
     } catch (err) {
@@ -44,7 +44,7 @@ export class FileController extends BaseController {
 
       const fileExtension = req.file.originalname.split('.').pop();
       const fileName = `${Date.now()}-${Math.round(Math.random() * 1e9)}.${fileExtension}`;
-      const filePath = `${req.params.projectId}/${fileName}`;
+      const filePath = `${req.params.projectId as string}/${fileName}`;
 
       const command = new PutObjectCommand({
         Bucket: env.supabase.bucket,
@@ -62,8 +62,8 @@ export class FileController extends BaseController {
         url: publicUrl,
         mimeType: req.file.mimetype,
         size: req.file.size,
-        projectId: req.params.projectId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        organizationId: (req.organizationId as string),
         uploadedBy: req.user!.id,
         taskId: req.body.taskId || req.query.taskId,
       });
@@ -76,7 +76,7 @@ export class FileController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.deleteFile(req.params.id, req.organizationId!);
+      await this.service.deleteFile(req.params.id as string, (req.organizationId as string));
       return this.sendResponse(res, null, 'File deleted successfully');
     } catch (err) {
       return next(err);

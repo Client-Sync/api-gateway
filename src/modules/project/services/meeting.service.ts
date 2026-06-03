@@ -57,7 +57,11 @@ export class MeetingService extends BaseService {
   ): Promise<boolean> {
     const orgMember = await this.orgMemberRepo.findOne({
       where: { organizationId, userId },
-      relations: ['roles', 'roles.role'],
+      relations: {
+        roles: {
+          role: true
+        }
+      } as any,
     });
     return (
       orgMember?.roles.some(
@@ -607,7 +611,9 @@ export class MeetingService extends BaseService {
     return this.safeExecute(async () => {
       const [meetings, total] = await this.repo.findAndCount({
         where: { projectId, organizationId },
-        relations: ['creator'],
+        relations: {
+          creator: true
+        } as any,
         order: { createdAt: 'DESC' },
         take: limit,
         skip: page * limit,
@@ -620,7 +626,9 @@ export class MeetingService extends BaseService {
     return this.safeExecute(async () => {
       const meeting = await this.repo.findOne({
         where: { id: meetingId, organizationId },
-        relations: ['creator'],
+        relations: {
+          creator: true
+        } as any,
       });
       if (!meeting) throw new AppError('Meeting not found', 404);
       return meeting;

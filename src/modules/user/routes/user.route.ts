@@ -5,9 +5,12 @@ import { ValidateMiddleware } from '../../../common/middleware/validate.middlewa
 
 import { UserController } from '../controllers/user.controller.js';
 import { UserValidation } from '../validations/user.validation.js';
+import { GDPRController } from '../controllers/gdpr.controller.js';
+import { Container } from '../../../common/services/container.js';
 
 const router = Router();
 const controller = new UserController();
+const gdprController = Container.resolve(GDPRController);
 
 router.use(AuthMiddleware.authenticate);
 
@@ -28,6 +31,9 @@ router.patch(
   ValidateMiddleware.validate(UserValidation.update),
   controller.updateProfile.bind(controller),
 );
+
+router.get('/me/export', gdprController.exportData);
+router.delete('/me/data', gdprController.deleteData);
 
 router.get('/:id', controller.getUserById.bind(controller));
 

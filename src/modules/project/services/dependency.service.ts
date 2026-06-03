@@ -12,7 +12,11 @@ export class DependencyService extends BaseService {
     return this.safeExecute(async () => {
       return this.repo.find({
         where: { taskId, organizationId },
-        relations: ['dependsOnTask', 'dependsOnTask.assignee'],
+        relations: {
+          dependsOnTask: {
+            assignee: true
+          }
+        } as any,
       });
     }, 'DependencyService.listByTask');
   }

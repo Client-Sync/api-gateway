@@ -13,7 +13,7 @@ export class ErrorMiddleware {
     _next: NextFunction,
   ) {
     if (err instanceof ZodError) {
-      const fieldErrors = err.errors.map((e) => ({
+      const fieldErrors = (err as any).errors.map((e: any) => ({
         field: e.path.join('.'),
         message: e.message,
       }));

@@ -1,6 +1,7 @@
 import { Entity, Column, OneToOne, JoinColumn } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Organization } from './organization.entity.js';
+import { StoragePolicy } from './plan.entity.js';
 
 export enum SubscriptionPlan {
   FREE = 'FREE',
@@ -74,6 +75,30 @@ export class Subscription extends BaseEntity {
   @Column({ type: 'boolean', name: 'cancel_at_period_end', default: false })
   cancelAtPeriodEnd!: boolean;
 
+  @Column({
+    name: 'storage_policy_override',
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+  })
+  storagePolicyOverride?: StoragePolicy;
+
+
+  @Column({ name: 'max_overage_cap_override_cents', type: 'int', nullable: true })
+  maxOverageCapOverrideCents?: number;
+
+  @Column({ name: 'is_grace_expired', type: 'boolean', default: false })
+  isGraceExpired!: boolean;
+
+  @Column({ name: 'dunning_count', type: 'int', default: 0 })
+  dunningCount!: number;
+
+  @Column({ name: 'trial_duration_days', type: 'int', default: 14 })
+  trialDurationDays!: number;
+
+  @Column({ name: 'is_resource_locked', type: 'boolean', default: false })
+  isResourceLocked!: boolean;
+
   @Column({ name: 'organization_id', type: 'uuid' })
   organizationId!: string;
 
@@ -81,3 +106,4 @@ export class Subscription extends BaseEntity {
   @JoinColumn({ name: 'organization_id', referencedColumnName: 'id' })
   organization!: Organization;
 }
+

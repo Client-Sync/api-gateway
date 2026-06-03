@@ -10,7 +10,7 @@ export class AnalyticsController extends BaseController {
   getStats = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const stats = await this.service.getDashboardStats(
-        req.organizationId!,
+        (req.organizationId as string),
         req.user?.id,
       );
       return this.sendResponse(res, stats, 'Analytics retrieved successfully');

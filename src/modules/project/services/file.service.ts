@@ -3,6 +3,8 @@ import { AppDataSource } from '../../../config/data-source.js';
 import { ProjectFile } from '../entities/project-file.entity.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
 import { Project } from '../entities/project.entity.js';
+import { AppError } from '../../../common/exceptions/app-error.js';
+import { UsageCacheService } from '../../../common/services/usage-cache.service.js';
 
 export class FileService extends BaseService {
   private repo = AppDataSource.getRepository(ProjectFile);
@@ -19,7 +21,9 @@ export class FileService extends BaseService {
     }
     return this.repo.find({
       where,
-      relations: ['uploader'],
+      relations: {
+        uploader: true
+      } as any,
       order: { createdAt: 'DESC' },
     });
   }
@@ -28,12 +32,14 @@ export class FileService extends BaseService {
     const projectRepo = AppDataSource.getRepository(Project);
     const project = await projectRepo.findOne({
       where: { id: projectId, organization: { slug } },
-      relations: ['organization'],
+      relations: {
+        organization: true
+      } as any,
     });
     if (!project) return [];
     return this.repo.find({
       where: { projectId, organizationId: project.organizationId },
-      select: ['id', 'name', 'url', 'mimeType', 'size', 'createdAt'],
+      select: ['id', 'name', 'url', 'mimeType', 'size', 'createdAt'] as any,
       order: { createdAt: 'DESC' },
     });
   }
@@ -49,8 +55,45 @@ export class FileService extends BaseService {
     taskId?: string;
   }) {
     return this.safeExecute(async () => {
+      // Storage limit check
+      const sub = await AppDataSource.getRepository('subscriptions').findOne({
+        where: { organizationId: data.organizationId },
+      });
+      const planName =
+        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING' ? (sub as any).plan : 'FREE';
+
+      const { Plan } = await import('../../organization/entities/plan.entity.js');
+      const planRepo = AppDataSource.getRepository(Plan);
+      let planDetails = await planRepo.findOne({ where: { name: planName } });
+      if (!planDetails && planName === 'BASIC') {
+        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
+      }
+
+      const policy = (sub as any)?.storagePolicyOverride || planDetails?.storagePolicy || 'BLOCK';
+      const quotaMb = planDetails?.includedStorageMb ?? 1024;
+
+      if (policy === 'BLOCK' && quotaMb < 512000) {
+        const storageResult = await this.repo
+          .createQueryBuilder('file')
+          .select('SUM(file.size)', 'totalBytes')
+          .where('file.organizationId = :organizationId', { organizationId: data.organizationId })
+          .getRawOne();
+        const currentBytes = parseInt(storageResult?.totalBytes || '0', 10);
+        const limitBytes = quotaMb * 1024 * 1024;
+
+        if (currentBytes + data.size > limitBytes) {
+          throw new AppError(
+            `Storage limit reached for ${planName} plan (${quotaMb} MB max). Upload blocked.`,
+            403,
+          );
+        }
+      }
+
       const file = this.repo.create(data);
       const saved = await this.repo.save(file);
+
+      // Fix #6: Invalidate storage cache after upload
+      await UsageCacheService.invalidateStorage(data.organizationId);
 
       await this.activityService.log({
         organizationId: data.organizationId,
@@ -68,6 +111,8 @@ export class FileService extends BaseService {
   async deleteFile(id: string, organizationId: string) {
     return this.safeExecute(async () => {
       await this.repo.softDelete({ id, organizationId });
+      // Fix #6: Invalidate storage cache after delete
+      await UsageCacheService.invalidateStorage(organizationId);
     }, 'FileService.deleteFile');
   }
 }

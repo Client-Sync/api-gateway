@@ -11,13 +11,38 @@ export class RoleService {
   private userRoleRepo = AppDataSource.getRepository(UserRole);
 
   async list(orgId: string) {
-    return this.roleRepo.find({
+    const roles = await this.roleRepo.find({
       where: [
         { organizationId: orgId },
         { isSystem: true, organizationId: IsNull() },
       ],
-      relations: ['permissions'],
+      relations: {
+        permissions: true
+      } as any,
     });
+
+    const seen = new Set<string>();
+    const result: Role[] = [];
+
+    // Prioritize organization-specific roles
+    for (const role of roles) {
+      if (role.organizationId === orgId) {
+        seen.add(role.name.toLowerCase());
+        result.push(role);
+      }
+    }
+
+    // Include global system roles only if not overridden by name
+    for (const role of roles) {
+      if (!role.organizationId) {
+        if (!seen.has(role.name.toLowerCase())) {
+          seen.add(role.name.toLowerCase());
+          result.push(role);
+        }
+      }
+    }
+
+    return result;
   }
 
   async create(
@@ -86,7 +111,9 @@ export class RoleService {
 
       return this.roleRepo.findOne({
         where: { id: roleId },
-        relations: ['permissions'],
+        relations: {
+        permissions: true
+      } as any,
       });
     });
   }

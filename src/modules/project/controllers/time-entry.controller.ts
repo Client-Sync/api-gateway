@@ -10,8 +10,8 @@ export class TimeEntryController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByTask(
-        req.params.taskId,
-        req.organizationId!,
+        req.params.taskId as string,
+        req.organizationId as string,
       );
       return this.sendResponse(
         res,
@@ -27,9 +27,9 @@ export class TimeEntryController extends BaseController {
     try {
       const result = await this.service.create({
         ...req.body,
-        taskId: req.params.taskId,
+        taskId: req.params.taskId as string,
         userId: req.user!.id,
-        organizationId: req.organizationId!,
+        organizationId: req.organizationId as string,
       });
       return this.sendResponse(
         res,
@@ -45,9 +45,9 @@ export class TimeEntryController extends BaseController {
   startTimer = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.startTimer(
-        req.params.taskId,
+        req.params.taskId as string,
         req.user!.id,
-        req.organizationId!,
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Timer started', 201);
     } catch (err) {
@@ -58,9 +58,9 @@ export class TimeEntryController extends BaseController {
   stopTimer = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.stopTimer(
-        req.params.taskId,
+        req.params.taskId as string,
         req.user!.id,
-        req.organizationId!,
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Timer stopped and time logged');
     } catch (err) {
@@ -70,7 +70,7 @@ export class TimeEntryController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.delete(req.params.id, req.organizationId!);
+      await this.service.delete(req.params.id as string, req.organizationId as string);
       return this.sendResponse(res, null, 'Time entry deleted successfully');
     } catch (err) {
       return next(err);

@@ -31,7 +31,7 @@ export class OrganizationController extends BaseController {
 
   getById = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.getOrganizationById(req.params.id);
+      const result = await this.service.getOrganizationById(req.params.id as string);
       return this.sendResponse(res, result, 'Organization fetched');
     } catch (err) {
       return next(err);
@@ -41,7 +41,7 @@ export class OrganizationController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateOrganization(
-        req.params.id,
+        req.params.id as string,
         req.body,
       );
       return this.sendResponse(res, result, 'Organization updated');
@@ -52,7 +52,7 @@ export class OrganizationController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.deleteOrganization(req.params.id);
+      await this.service.deleteOrganization(req.params.id as string);
       return this.sendResponse(res, null, 'Organization deleted');
     } catch (err) {
       return next(err);
@@ -61,7 +61,7 @@ export class OrganizationController extends BaseController {
 
   getMembers = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.getMembers(req.params.id);
+      const result = await this.service.getMembers(req.params.id as string);
       return this.sendResponse(res, result, 'Members fetched');
     } catch (err) {
       return next(err);
@@ -70,7 +70,7 @@ export class OrganizationController extends BaseController {
 
   addMember = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.addMember(req.params.id, req.body);
+      const result = await this.service.addMember(req.params.id as string, req.body);
       return this.sendResponse(res, result, 'Member added', 201);
     } catch (err) {
       return next(err);
@@ -84,7 +84,7 @@ export class OrganizationController extends BaseController {
   ) => {
     try {
       const result = await this.service.updateMemberRole(
-        req.params.memberId,
+        req.params.memberId as string,
         req.body.roleId,
         req.membership,
       );
@@ -94,9 +94,22 @@ export class OrganizationController extends BaseController {
     }
   };
 
+  transferOwnership = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await this.service.transferOwnership(
+        req.params.id as string,
+        req.body.targetMemberId,
+        req.user!.id,
+      );
+      return this.sendResponse(res, null, 'Ownership transferred successfully');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   removeMember = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.removeMember(req.params.memberId);
+      await this.service.removeMember(req.params.memberId as string);
       return this.sendResponse(res, null, 'Member removed');
     } catch (err) {
       return next(err);
@@ -120,7 +133,7 @@ export class OrganizationController extends BaseController {
       const { StripeService } = await import('../services/stripe.service.js');
 
       const stripeService = new StripeService();
-      const sub = await stripeService.getSubscription(req.params.id);
+      const sub = await stripeService.getSubscription(req.params.id as string);
       const planFeatures = sub ? PLAN_LIMITS[sub.plan].features : [];
 
       const nav = NavigationService.getFilteredNavigation(
@@ -137,7 +150,7 @@ export class OrganizationController extends BaseController {
 
   getBySlug = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.getOrganizationBySlug(req.params.slug);
+      const result = await this.service.getOrganizationBySlug(req.params.slug as string);
       return this.sendResponse(res, result, 'Organization fetched');
     } catch (err) {
       return next(err);

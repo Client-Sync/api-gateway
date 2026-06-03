@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { BaseController } from '../../../common/base/base.controller.js';
+import { BaseController, FORMATTED_RESPONSE } from '../../../common/base/base.controller.js';
 import { ActivityService } from '../services/activity.service.js';
 
 export class ActivityController extends BaseController {
@@ -9,12 +9,28 @@ export class ActivityController extends BaseController {
 
   getLogs = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const logs = await this.service.getLogs(req.organizationId!);
-      return this.sendResponse(
-        res,
-        logs,
-        'Activity logs retrieved successfully',
-      );
+      const page = req.query.page ? Number(req.query.page) : 1;
+      const limit = req.query.limit ? Number(req.query.limit) : 10;
+      const clampedLimit = Math.max(10, Math.min(100, limit));
+
+      const result = await this.service.getAuditLogs((req.organizationId as string), {
+        page,
+        limit: clampedLimit,
+      });
+
+      return res.status(200).json({
+        success: true,
+        statusCode: 200,
+        message: 'Activity logs retrieved successfully',
+        data: result.data,
+        meta: {
+          total: result.total,
+          page: result.page,
+          limit: result.limit,
+          totalPages: result.totalPages,
+        },
+        [FORMATTED_RESPONSE]: true,
+      });
     } catch (err) {
       return next(err);
     }
@@ -33,7 +49,7 @@ export class ActivityController extends BaseController {
       const userAgent = req.headers['user-agent'];
 
       await this.service.log({
-        organizationId: req.organizationId!,
+        organizationId: (req.organizationId as string),
         userId: req.user?.id,
         action: 'AUDIT_LOG_READ',
         resourceType: 'SYSTEM',
@@ -52,7 +68,7 @@ export class ActivityController extends BaseController {
         },
       });
 
-      const result = await this.service.getAuditLogs(req.organizationId!, {
+      const result = await this.service.getAuditLogs((req.organizationId as string), {
         page: page ? Number(page) : 1,
         limit: limit ? Number(limit) : 50,
         action: action as string | undefined,
@@ -74,7 +90,7 @@ export class ActivityController extends BaseController {
 
   verifyIntegrity = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.verifyIntegrity(req.organizationId!);
+      const result = await this.service.verifyIntegrity((req.organizationId as string));
 
       const clientIp =
         (req.headers['x-forwarded-for'] as string) ||
@@ -83,7 +99,7 @@ export class ActivityController extends BaseController {
       const userAgent = req.headers['user-agent'];
 
       await this.service.log({
-        organizationId: req.organizationId!,
+        organizationId: (req.organizationId as string),
         userId: req.user?.id,
         action: 'AUDIT_LOG_VERIFY',
         resourceType: 'SYSTEM',

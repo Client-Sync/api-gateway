@@ -10,8 +10,8 @@ export class CustomFieldController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(
         res,
@@ -27,8 +27,8 @@ export class CustomFieldController extends BaseController {
     try {
       const result = await this.service.create({
         ...req.body,
-        projectId: req.params.projectId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        organizationId: (req.organizationId as string),
       });
       return this.sendResponse(
         res,
@@ -44,8 +44,8 @@ export class CustomFieldController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.update(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.body,
       );
       return this.sendResponse(
@@ -60,7 +60,7 @@ export class CustomFieldController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.delete(req.params.id, req.organizationId!);
+      await this.service.delete(req.params.id as string, (req.organizationId as string));
       return this.sendResponse(res, null, 'Custom field deleted successfully');
     } catch (err) {
       return next(err);
@@ -70,8 +70,8 @@ export class CustomFieldController extends BaseController {
   listValues = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getValuesForTask(
-        req.params.taskId,
-        req.organizationId!,
+        req.params.taskId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(
         res,
@@ -86,8 +86,8 @@ export class CustomFieldController extends BaseController {
   updateValues = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateValues(
-        req.params.taskId,
-        req.organizationId!,
+        req.params.taskId as string,
+        (req.organizationId as string),
         req.body.values,
       );
       return this.sendResponse(

@@ -1,32 +1,72 @@
 import { SubscriptionPlan } from '../modules/organization/entities/subscription.entity.js';
+import { env } from './env.js';
 
 export const BILLING_CONFIG = {
-  // Launch Special: Hyper-aggressive pricing
+  // Fix #5: Per-plan pricing with regional support
   PRICES: {
     GLOBAL: {
-      MONTHLY: {
-        amount: 199, // $1.99 in cents
-        priceId:
-          process.env.STRIPE_GLOBAL_MONTHLY_PRICE_ID ||
-          'price_placeholder_global_mo',
+      [SubscriptionPlan.BASIC]: {
+        MONTHLY: {
+          amount: 499, // $4.99 in cents
+          priceId: env.stripe.prices.global.basic.monthly,
+        },
+        YEARLY: {
+          amount: 4999, // $49.99 in cents
+          priceId: env.stripe.prices.global.basic.yearly,
+        },
       },
-      YEARLY: {
-        amount: 1999, // $19.99 in cents
-        priceId:
-          process.env.STRIPE_GLOBAL_YEARLY_PRICE_ID ||
-          'price_placeholder_global_yr',
+      [SubscriptionPlan.PRO]: {
+        MONTHLY: {
+          amount: 999, // $9.99 in cents
+          priceId: env.stripe.prices.global.pro.monthly,
+        },
+        YEARLY: {
+          amount: 9999, // $99.99 in cents
+          priceId: env.stripe.prices.global.pro.yearly,
+        },
       },
     },
     REGIONAL_BD: {
+      [SubscriptionPlan.BASIC]: {
+        MONTHLY: {
+          amount: 100, // $1.00 in cents
+          priceId: env.stripe.prices.bd.basic.monthly,
+        },
+        YEARLY: {
+          amount: 1000, // $10.00 in cents
+          priceId: env.stripe.prices.bd.basic.yearly,
+        },
+      },
+      [SubscriptionPlan.PRO]: {
+        MONTHLY: {
+          amount: 199, // $1.99 in cents
+          priceId: env.stripe.prices.bd.pro.monthly,
+        },
+        YEARLY: {
+          amount: 1999, // $19.99 in cents
+          priceId: env.stripe.prices.bd.pro.yearly,
+        },
+      },
+    },
+    // Legacy price IDs — mapped to PRO for backward compatibility
+    LEGACY: {
       MONTHLY: {
-        amount: 100, // $1.00 (approx 115 BDT) in cents
-        priceId:
-          process.env.STRIPE_BD_MONTHLY_PRICE_ID || 'price_placeholder_bd_mo',
+        amount: 199,
+        priceId: env.stripe.globalMonthlyPriceId,
       },
       YEARLY: {
-        amount: 1000, // $10.00 in cents
-        priceId:
-          process.env.STRIPE_BD_YEARLY_PRICE_ID || 'price_placeholder_bd_yr',
+        amount: 1999,
+        priceId: env.stripe.globalYearlyPriceId,
+      },
+    },
+    LEGACY_BD: {
+      MONTHLY: {
+        amount: 100,
+        priceId: env.stripe.bdMonthlyPriceId,
+      },
+      YEARLY: {
+        amount: 1000,
+        priceId: env.stripe.bdYearlyPriceId,
       },
     },
   },
@@ -85,3 +125,36 @@ export const BILLING_CONFIG = {
   TRIAL_DAYS: 14,
   GUEST_SEATS_PER_PAID_SEAT: 5,
 };
+
+/**
+ * Fix #5: Build a comprehensive map of Stripe Price ID → SubscriptionPlan.
+ * This replaces the old "if priceId is in this set → PRO, else BASIC" logic
+ * that broke multi-tier billing.
+ */
+export function resolvePlanFromPriceId(priceId: string): SubscriptionPlan {
+  const priceMap = new Map<string, SubscriptionPlan>();
+
+  // Global BASIC prices
+  priceMap.set(BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.BASIC].MONTHLY.priceId, SubscriptionPlan.BASIC);
+  priceMap.set(BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.BASIC].YEARLY.priceId, SubscriptionPlan.BASIC);
+
+  // Global PRO prices
+  priceMap.set(BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.PRO].MONTHLY.priceId, SubscriptionPlan.PRO);
+  priceMap.set(BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.PRO].YEARLY.priceId, SubscriptionPlan.PRO);
+
+  // BD BASIC prices
+  priceMap.set(BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.BASIC].MONTHLY.priceId, SubscriptionPlan.BASIC);
+  priceMap.set(BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.BASIC].YEARLY.priceId, SubscriptionPlan.BASIC);
+
+  // BD PRO prices
+  priceMap.set(BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.PRO].MONTHLY.priceId, SubscriptionPlan.PRO);
+  priceMap.set(BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.PRO].YEARLY.priceId, SubscriptionPlan.PRO);
+
+  // Legacy price IDs → PRO (for existing subscriptions before multi-tier)
+  priceMap.set(BILLING_CONFIG.PRICES.LEGACY.MONTHLY.priceId, SubscriptionPlan.PRO);
+  priceMap.set(BILLING_CONFIG.PRICES.LEGACY.YEARLY.priceId, SubscriptionPlan.PRO);
+  priceMap.set(BILLING_CONFIG.PRICES.LEGACY_BD.MONTHLY.priceId, SubscriptionPlan.PRO);
+  priceMap.set(BILLING_CONFIG.PRICES.LEGACY_BD.YEARLY.priceId, SubscriptionPlan.PRO);
+
+  return priceMap.get(priceId) ?? SubscriptionPlan.BASIC;
+}

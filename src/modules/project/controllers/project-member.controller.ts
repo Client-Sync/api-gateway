@@ -11,8 +11,8 @@ export class ProjectMemberController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getMembers(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(
         res,
@@ -29,8 +29,8 @@ export class ProjectMemberController extends BaseController {
       const { userId, role = ProjectRole.PROJECT_VIEWER } = req.body;
       if (!userId) return next(new Error('userId is required'));
       const result = await this.service.addMember(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
         userId,
         role as ProjectRole,
       );
@@ -43,9 +43,9 @@ export class ProjectMemberController extends BaseController {
   remove = async (req: Request, res: Response, next: NextFunction) => {
     try {
       await this.service.removeMember(
-        req.params.projectId,
-        req.organizationId!,
-        req.params.userId,
+        req.params.projectId as string,
+        (req.organizationId as string),
+        req.params.userId as string,
       );
       return this.sendResponse(res, null, 'Member removed from project');
     } catch (err) {
@@ -56,8 +56,8 @@ export class ProjectMemberController extends BaseController {
   leave = async (req: Request, res: Response, next: NextFunction) => {
     try {
       await this.service.leaveProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(res, null, 'Left project successfully');
@@ -69,8 +69,8 @@ export class ProjectMemberController extends BaseController {
   toggleStar = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.toggleStar(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(

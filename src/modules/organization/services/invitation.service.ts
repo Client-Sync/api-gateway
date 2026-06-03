@@ -31,6 +31,34 @@ export class InvitationService extends BaseService {
       const memberRepo = AppDataSource.getRepository(OrganizationMember);
       const roleRepo = AppDataSource.getRepository(Role);
 
+      // Seat limit check
+      const sub = await AppDataSource.getRepository('subscriptions').findOne({
+        where: { organizationId: data.organizationId },
+      });
+      const planName =
+        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING' ? (sub as any).plan : 'FREE';
+
+      const { Plan } = await import('../entities/plan.entity.js');
+      const planRepo = AppDataSource.getRepository(Plan);
+      let planDetails = await planRepo.findOne({ where: { name: planName } });
+      if (!planDetails && planName === 'BASIC') {
+        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
+      }
+
+      const limit = planDetails?.includedSeats ?? 5;
+
+      if (limit < 999999) {
+        const currentCount = await memberRepo.count({
+          where: { organizationId: data.organizationId },
+        });
+        if (currentCount >= limit) {
+          throw new AppError(
+            `Seat limit reached for ${planName} plan (${limit} seats max). Please upgrade your subscription to invite more members.`,
+            403,
+          );
+        }
+      }
+
       const roleExists = await roleRepo.findOne({
         where: { name: data.role, organizationId: data.organizationId },
       });
@@ -202,7 +230,9 @@ export class InvitationService extends BaseService {
     this.safeExecute(async () => {
       const invitation = await this.repo.findOne({
         where: { token },
-        relations: ['organization'],
+        relations: {
+          organization: true
+        } as any,
       });
 
       if (!invitation) throw new AppError('Invalid invitation token', 404);
@@ -222,7 +252,9 @@ export class InvitationService extends BaseService {
     this.safeExecute(async () => {
       const invitation = await this.repo.findOne({
         where: { token },
-        relations: ['organization'],
+        relations: {
+          organization: true
+        } as any,
       });
       if (!invitation) throw new Error('Invalid invitation token');
       if (invitation.status !== InvitationStatus.PENDING)

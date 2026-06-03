@@ -34,7 +34,7 @@ export class StripeController extends BaseController {
       }
 
       const url = await this.service.createCheckoutSession(
-        req.organizationId!,
+        (req.organizationId as string),
         plan,
         req.user!.email,
         req,
@@ -46,13 +46,29 @@ export class StripeController extends BaseController {
     }
   };
 
+  verifySession = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { sessionId } = req.body;
+      if (!sessionId || typeof sessionId !== 'string') {
+        return next(new AppError('sessionId is required', 400));
+      }
+      const result = await this.service.verifyCheckoutSession(
+        sessionId,
+        (req.organizationId as string),
+      );
+      return this.sendResponse(res, result, 'Session verified');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   createPortalSession = async (
     req: Request,
     res: Response,
     next: NextFunction,
   ) => {
     try {
-      const url = await this.service.createPortalSession(req.organizationId!);
+      const url = await this.service.createPortalSession((req.organizationId as string));
       return this.sendResponse(res, { url }, 'Portal session created');
     } catch (err) {
       return next(err);
@@ -65,7 +81,7 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const url = await this.service.createConnectAccount(req.organizationId!);
+      const url = await this.service.createConnectAccount((req.organizationId as string));
       return this.sendResponse(res, { url }, 'Connect account session created');
     } catch (err) {
       return next(err);
@@ -78,7 +94,8 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const { invoiceId, slug } = req.params;
+      const invoiceId = req.params.invoiceId as string;
+      const slug = req.params.slug as string;
       const url = await this.service.createClientInvoiceCheckout(
         invoiceId,
         slug,
@@ -93,8 +110,8 @@ export class StripeController extends BaseController {
     try {
       const { getCountryCode } =
         await import('../../../common/utils/geo.utils.js');
-      const result = await this.service.getSubscription(req.organizationId!);
-      const detectedCountry = getCountryCode(req);
+      const result = await this.service.getSubscription((req.organizationId as string));
+      const detectedCountry = await getCountryCode(req);
 
       const data = result
         ? { ...result, detectedCountry }
@@ -111,7 +128,7 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const result = await this.service.getUpcomingInvoice(req.organizationId!);
+      const result = await this.service.getUpcomingInvoice((req.organizationId as string));
       return this.sendResponse(res, result, 'Upcoming invoice retrieved');
     } catch (err) {
       return next(err);
@@ -120,7 +137,7 @@ export class StripeController extends BaseController {
 
   getPlans = async (_req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = this.service.getPlanConfig();
+      const result = await this.service.getPlanConfig();
       return this.sendResponse(res, result, 'Plans retrieved');
     } catch (err) {
       return next(err);
@@ -133,7 +150,7 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const result = await this.service.getBillingHistory(req.organizationId!);
+      const result = await this.service.getBillingHistory((req.organizationId as string));
       return this.sendResponse(res, result, 'Billing history retrieved');
     } catch (err) {
       return next(err);

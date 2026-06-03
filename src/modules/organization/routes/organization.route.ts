@@ -6,11 +6,14 @@ import { InvitationController } from '../controllers/invitation.controller.js';
 import { OrganizationController } from '../controllers/organization.controller.js';
 import { RoleController } from '../controllers/role.controller.js';
 import { OrganizationValidation } from '../validations/organization.validation.js';
+import { UsageBillingController } from '../controllers/usage-billing.controller.js';
+import { Container } from '../../../common/services/container.js';
 
 const router = Router();
 const controller = new OrganizationController();
 const roleController = new RoleController();
 const invitationController = new InvitationController();
+const usageBillingController = Container.resolve(UsageBillingController);
 
 router.get(
   '/:id/roles',
@@ -76,6 +79,14 @@ router.patch(
   AuthMiddleware.authorize('organizations:update'),
   ValidateMiddleware.validate(OrganizationValidation.update),
   controller.update.bind(controller),
+);
+
+router.post(
+  '/:id/transfer-ownership',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:update'),
+  controller.transferOwnership.bind(controller),
 );
 
 router.delete(
@@ -182,6 +193,14 @@ router.post(
   '/invitations/accept',
   AuthMiddleware.authenticate,
   invitationController.accept.bind(invitationController),
+);
+
+router.get(
+  '/:id/usage/summary',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:read'),
+  usageBillingController.getSummary,
 );
 
 export default router;

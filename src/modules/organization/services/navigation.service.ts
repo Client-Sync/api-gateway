@@ -19,6 +19,7 @@ export const MASTER_NAVIGATION: NavGroup[] = [
     group: 'Workspace',
     items: [
       { label: 'Overview', href: '/dashboard', icon: 'LayoutDashboard' },
+      { label: 'Organizations', href: '/dashboard/organizations', icon: 'Building2' },
       {
         label: 'Projects',
         href: '/dashboard/projects',

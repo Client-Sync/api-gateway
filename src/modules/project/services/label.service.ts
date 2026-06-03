@@ -58,7 +58,9 @@ export class LabelService extends BaseService {
   async listByTask(taskId: string, organizationId: string) {
     const taskLabels = await this.taskLabelRepo.find({
       where: { taskId },
-      relations: ['label'],
+      relations: {
+        label: true
+      } as any,
     });
     // Filter by org
     return taskLabels

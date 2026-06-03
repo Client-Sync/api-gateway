@@ -72,7 +72,9 @@ export class CustomFieldService extends BaseService {
   async getValuesForTask(taskId: string, organizationId: string) {
     return this.valueRepo.find({
       where: { taskId, organizationId },
-      relations: ['customField'],
+      relations: {
+        customField: true
+      } as any,
     });
   }
 

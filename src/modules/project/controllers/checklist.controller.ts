@@ -10,8 +10,8 @@ export class ChecklistController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByTask(
-        req.params.taskId,
-        req.organizationId!,
+        req.params.taskId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(
         res,
@@ -26,8 +26,8 @@ export class ChecklistController extends BaseController {
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.create(
-        req.params.taskId,
-        req.organizationId!,
+        req.params.taskId as string,
+        (req.organizationId as string),
         req.body,
       );
       return this.sendResponse(
@@ -44,9 +44,9 @@ export class ChecklistController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.update(
-        req.params.id,
-        req.params.taskId,
-        req.organizationId!,
+        req.params.id as string,
+        req.params.taskId as string,
+        (req.organizationId as string),
         req.body,
       );
       return this.sendResponse(
@@ -62,9 +62,9 @@ export class ChecklistController extends BaseController {
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.delete(
-        req.params.id,
-        req.params.taskId,
-        req.organizationId!,
+        req.params.id as string,
+        req.params.taskId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(
         res,

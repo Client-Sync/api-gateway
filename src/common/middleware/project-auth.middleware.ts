@@ -13,7 +13,7 @@ export class ProjectAuthMiddleware {
       try {
         if (req.user?.isSuperAdmin) return next();
 
-        const projectId = req.params.projectId || req.params.id;
+        const projectId = (req.params.projectId || req.params.id) as string;
         const orgId = req.organizationId;
         const userId = req.user?.id;
 

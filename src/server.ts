@@ -8,6 +8,9 @@ import { initSocket } from './config/socket.js';
 import { seedAdmin } from './common/utils/admin-seeder.js';
 import { DueDateNotificationService } from './modules/project/services/due-date-notification.service.js';
 import { RecurrenceSchedulerService } from './modules/project/services/recurrence-scheduler.service.js';
+import { TrialExpirationService } from './modules/project/services/trial-expiration.service.js';
+import { startWorkers, stopWorkers } from './config/queue.js';
+import { UsageBillingScheduler } from './modules/organization/services/usage-billing.scheduler.js';
 
 class Server {
   private server?: http.Server;
@@ -17,7 +20,20 @@ class Server {
     try {
       Logger.info('Initializing database...');
 
-      await AppDataSource.initialize();
+      let retries = 5;
+      let delay = 1000;
+      while (retries > 0) {
+        try {
+          await AppDataSource.initialize();
+          break;
+        } catch (err) {
+          retries--;
+          Logger.warn(`Database connection failed. Retrying in ${delay}ms... (${retries} retries left)`);
+          if (retries === 0) throw err;
+          await new Promise((res) => setTimeout(res, delay));
+          delay *= 2;
+        }
+      }
 
       Logger.info('Database connected successfully');
 
@@ -29,8 +45,15 @@ class Server {
 
       initSocket(this.server);
 
+      // Fix #8: Start BullMQ workers for email, notification, usage aggregation
+      startWorkers();
+
       new DueDateNotificationService().startScheduler();
       new RecurrenceSchedulerService().startScheduler();
+      // Fix #16: Start trial expiration checker (runs every hour)
+      new TrialExpirationService().startScheduler();
+      // Start metered billing usage aggregation scheduler
+      new UsageBillingScheduler().startScheduler();
 
       this.setupGracefulShutdown();
       this.setupProcessHandlers();
@@ -75,6 +98,9 @@ class Server {
           await AppDataSource.destroy();
           Logger.info('Database connection closed');
         }
+
+        // Fix #8: Stop BullMQ workers gracefully
+        await stopWorkers();
 
         process.exit(0);
       } catch (err) {

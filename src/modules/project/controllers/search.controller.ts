@@ -10,7 +10,7 @@ export class SearchController extends BaseController {
   search = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { q } = req.query;
-      const organizationId = req.organizationId!;
+      const organizationId = (req.organizationId as string);
       const userId = req.user!.id;
       const isOwner =
         req.membership?.roles?.some((r) => r === 'Owner' || r === 'Admin') ??
@@ -85,6 +85,26 @@ export class SearchController extends BaseController {
         { projects, tasks, comments },
         'Search results retrieved',
       );
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  globalSearch = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { q, types, limit } = req.query;
+      const organizationId = req.organizationId as string;
+      const { GlobalSearchService } = await import('../services/global-search.service.js');
+      const searchService = new GlobalSearchService();
+
+      const typeArray = typeof types === 'string' ? types.split(',') : undefined;
+      const limitVal = limit ? parseInt(limit as string, 10) : undefined;
+
+      const result = await searchService.search(organizationId, (q as string) || '', {
+        types: typeArray,
+        limit: limitVal,
+      });
+      return this.sendResponse(res, result, 'Global search results retrieved');
     } catch (err) {
       return next(err);
     }

@@ -27,7 +27,9 @@ export class OrganizationRepository {
   async findUserOrgs(userId: string): Promise<Organization[]> {
     const memberships = await this.memberRepo.find({
       where: { userId, deletedAt: IsNull() },
-      relations: ['organization'],
+      relations: {
+        organization: true
+      } as any,
     });
     return memberships.map((m) => m.organization);
   }
@@ -58,21 +60,42 @@ export class OrganizationRepository {
   ): Promise<OrganizationMember | null> {
     return this.memberRepo.findOne({
       where: { userId, organizationId, deletedAt: IsNull() },
-      relations: ['user', 'roles', 'roles.role', 'roles.role.permissions'],
+      relations: {
+        user: true,
+        roles: {
+          role: {
+            permissions: true
+          }
+        }
+      } as any,
     });
   }
 
   async findMemberById(id: string): Promise<OrganizationMember | null> {
     return this.memberRepo.findOne({
       where: { id, deletedAt: IsNull() },
-      relations: ['user', 'roles', 'roles.role', 'roles.role.permissions'],
+      relations: {
+        user: true,
+        roles: {
+          role: {
+            permissions: true
+          }
+        }
+      } as any,
     });
   }
 
   async findOrgMembers(organizationId: string): Promise<OrganizationMember[]> {
     return this.memberRepo.find({
       where: { organizationId, deletedAt: IsNull() },
-      relations: ['user', 'roles', 'roles.role', 'roles.role.permissions'],
+      relations: {
+        user: true,
+        roles: {
+          role: {
+            permissions: true
+          }
+        }
+      } as any,
       order: { createdAt: 'ASC' },
     });
   }
@@ -88,7 +111,12 @@ export class OrganizationRepository {
         deletedAt: IsNull(),
         roles: { role: { name: 'Owner' } },
       },
-      relations: ['user', 'roles', 'roles.role'],
+      relations: {
+        user: true,
+        roles: {
+          role: true
+        }
+      } as any,
     });
   }
 }

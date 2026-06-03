@@ -10,7 +10,9 @@ export class ProjectMemberRepository {
   findByProject = async (projectId: string, organizationId: string) => {
     return this.repo.find({
       where: { projectId, organizationId },
-      relations: ['user'],
+      relations: {
+        user: true
+      } as any,
     });
   };
 

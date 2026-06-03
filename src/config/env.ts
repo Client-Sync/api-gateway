@@ -35,6 +35,20 @@ const envSchema = z.object({
 
   STRIPE_SECRET_KEY: z.string().default('sk_test_placeholder'),
   STRIPE_WEBHOOK_SECRET: z.string().default('whsec_placeholder'),
+
+  // Fix #5: Per-plan Stripe Price IDs (Global region)
+  STRIPE_BASIC_MONTHLY_PRICE_ID: z.string().default('price_placeholder_basic_mo'),
+  STRIPE_BASIC_YEARLY_PRICE_ID: z.string().default('price_placeholder_basic_yr'),
+  STRIPE_PRO_MONTHLY_PRICE_ID: z.string().default('price_placeholder_pro_mo'),
+  STRIPE_PRO_YEARLY_PRICE_ID: z.string().default('price_placeholder_pro_yr'),
+
+  // Per-plan Stripe Price IDs (BD regional)
+  STRIPE_BD_BASIC_MONTHLY_PRICE_ID: z.string().default('price_placeholder_bd_basic_mo'),
+  STRIPE_BD_BASIC_YEARLY_PRICE_ID: z.string().default('price_placeholder_bd_basic_yr'),
+  STRIPE_BD_PRO_MONTHLY_PRICE_ID: z.string().default('price_placeholder_bd_pro_mo'),
+  STRIPE_BD_PRO_YEARLY_PRICE_ID: z.string().default('price_placeholder_bd_pro_yr'),
+
+  // Legacy — kept for backward compatibility, mapped to PRO
   STRIPE_GLOBAL_MONTHLY_PRICE_ID: z
     .string()
     .default('price_placeholder_global_mo'),
@@ -117,6 +131,18 @@ export const env = {
   stripe: {
     secretKey: config.STRIPE_SECRET_KEY,
     webhookSecret: config.STRIPE_WEBHOOK_SECRET,
+    // Fix #5: Per-plan price IDs
+    prices: {
+      global: {
+        basic: { monthly: config.STRIPE_BASIC_MONTHLY_PRICE_ID, yearly: config.STRIPE_BASIC_YEARLY_PRICE_ID },
+        pro: { monthly: config.STRIPE_PRO_MONTHLY_PRICE_ID, yearly: config.STRIPE_PRO_YEARLY_PRICE_ID },
+      },
+      bd: {
+        basic: { monthly: config.STRIPE_BD_BASIC_MONTHLY_PRICE_ID, yearly: config.STRIPE_BD_BASIC_YEARLY_PRICE_ID },
+        pro: { monthly: config.STRIPE_BD_PRO_MONTHLY_PRICE_ID, yearly: config.STRIPE_BD_PRO_YEARLY_PRICE_ID },
+      },
+    },
+    // Legacy IDs (backward compat — mapped to PRO)
     globalMonthlyPriceId: config.STRIPE_GLOBAL_MONTHLY_PRICE_ID,
     globalYearlyPriceId: config.STRIPE_GLOBAL_YEARLY_PRICE_ID,
     bdMonthlyPriceId: config.STRIPE_BD_MONTHLY_PRICE_ID,

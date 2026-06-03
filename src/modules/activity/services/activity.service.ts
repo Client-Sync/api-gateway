@@ -129,7 +129,9 @@ export class ActivityService extends BaseService {
   async getLogs(organizationId: string, limit = 20) {
     return this.repo.find({
       where: { organizationId },
-      relations: ['user'],
+      relations: {
+        user: true
+      } as any,
       order: { createdAt: 'DESC' },
       take: limit,
     });

@@ -18,7 +18,12 @@ export class CommentService extends BaseService {
   async listByProject(projectId: string, organizationId: string) {
     const comments = await this.repo.find({
       where: { projectId, organizationId },
-      relations: ['user', 'replyTo', 'replyTo.user'],
+      relations: {
+        user: true,
+        replyTo: {
+          user: true
+        }
+      } as any,
       order: { createdAt: 'ASC' },
     });
     return comments.map((c) => ({
@@ -39,7 +44,12 @@ export class CommentService extends BaseService {
   async listByTask(taskId: string, organizationId: string) {
     const comments = await this.repo.find({
       where: { taskId, organizationId },
-      relations: ['user', 'replyTo', 'replyTo.user'],
+      relations: {
+        user: true,
+        replyTo: {
+          user: true
+        }
+      } as any,
       order: { createdAt: 'ASC' },
     });
     return comments.map((c) => ({
@@ -61,7 +71,9 @@ export class CommentService extends BaseService {
     const projectRepo = AppDataSource.getRepository(Project);
     const project = await projectRepo.findOne({
       where: { id: projectId, organization: { slug } },
-      relations: ['organization'],
+      relations: {
+        organization: true
+      } as any,
     });
     if (!project) return [];
     const comments = await this.repo.find({
@@ -82,7 +94,9 @@ export class CommentService extends BaseService {
         clientName: true,
         user: { id: true, name: true, avatarUrl: true },
       },
-      relations: ['user'],
+      relations: {
+        user: true
+      } as any,
       order: { createdAt: 'ASC' },
     });
     return comments.map((c) => ({
@@ -154,7 +168,12 @@ export class CommentService extends BaseService {
 
       const fullComment = await this.repo.findOne({
         where: { id: saved.id },
-        relations: ['user', 'replyTo', 'replyTo.user'],
+        relations: {
+        user: true,
+        replyTo: {
+          user: true
+        }
+      } as any,
       });
 
       if (fullComment) {
@@ -208,7 +227,12 @@ export class CommentService extends BaseService {
       const updated = await this.repo.save(comment);
       const fullComment = await this.repo.findOne({
         where: { id: updated.id },
-        relations: ['user', 'replyTo', 'replyTo.user'],
+        relations: {
+        user: true,
+        replyTo: {
+          user: true
+        }
+      } as any,
       });
 
       if (fullComment) {
@@ -274,7 +298,12 @@ export class CommentService extends BaseService {
 
       const updated = await this.repo.findOne({
         where: { id },
-        relations: ['user', 'replyTo', 'replyTo.user'],
+        relations: {
+        user: true,
+        replyTo: {
+          user: true
+        }
+      } as any,
       });
 
       if (updated) {
@@ -312,7 +341,12 @@ export class CommentService extends BaseService {
 
       const updated = await this.repo.findOne({
         where: { id: commentId },
-        relations: ['user', 'replyTo', 'replyTo.user'],
+        relations: {
+        user: true,
+        replyTo: {
+          user: true
+        }
+      } as any,
       });
 
       if (updated) {
@@ -348,7 +382,12 @@ export class CommentService extends BaseService {
 
       const updated = await this.repo.findOne({
         where: { id: commentId },
-        relations: ['user', 'replyTo', 'replyTo.user'],
+        relations: {
+        user: true,
+        replyTo: {
+          user: true
+        }
+      } as any,
       });
 
       if (updated) {
@@ -379,7 +418,11 @@ export class CommentService extends BaseService {
   ) {
     const project = await AppDataSource.getRepository(Project).findOne({
       where: { id: comment.projectId },
-      relations: ['members', 'members.user'],
+      relations: {
+        members: {
+          user: true
+        }
+      } as any,
     });
 
     if (!project) return;

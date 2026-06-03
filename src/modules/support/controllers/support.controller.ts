@@ -33,7 +33,7 @@ export class SupportController extends BaseController {
   listMyTickets = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listOrganizationTickets(
-        req.organizationId!,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Tickets fetched successfully');
     } catch (err) {
@@ -61,8 +61,8 @@ export class SupportController extends BaseController {
       const { id } = req.params;
       const { adminResponse } = req.body;
       const result = await this.service.resolveTicket(
-        id,
-        req.organizationId!,
+        id as string,
+        req.organizationId as string,
         adminResponse,
       );
       return this.sendResponse(res, result, 'Ticket resolved successfully');

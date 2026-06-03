@@ -1,3 +1,4 @@
+import { In } from 'typeorm';
 import { AppDataSource } from '../../../config/data-source.js';
 import { Invoice, InvoiceStatus } from '../entities/invoice.entity.js';
 import { Project } from '../entities/project.entity.js';
@@ -34,7 +35,7 @@ export class InvoiceService extends BaseService {
       let totalAmount = 0;
 
       if (data.taskIds && data.taskIds.length > 0) {
-        const tasks = await this.taskRepo.findByIds(data.taskIds);
+        const tasks = await this.taskRepo.findBy({ id: In(data.taskIds) });
         for (const task of tasks) {
           if (task.projectId !== data.projectId) continue;
 
@@ -128,7 +129,9 @@ export class InvoiceService extends BaseService {
     return this.safeExecute(async () => {
       const invoice = await this.repo.findOne({
         where: { id, organizationId },
-        relations: ['project'],
+        relations: {
+          project: true
+        } as any,
       });
       if (!invoice) throw new AppError('Invoice not found', 404);
       return invoice;

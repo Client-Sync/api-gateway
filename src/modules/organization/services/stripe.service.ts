@@ -8,18 +8,24 @@ import {
   SubscriptionStatus,
   SubscriptionCadence,
 } from '../entities/subscription.entity.js';
-import { BILLING_CONFIG } from '../../../config/billing.config.js';
+import { BILLING_CONFIG, resolvePlanFromPriceId } from '../../../config/billing.config.js';
 import {
   getCountryCode,
   isRegionalMarket,
 } from '../../../common/utils/geo.utils.js';
 import { Request } from 'express';
+import { Plan } from '../entities/plan.entity.js';
+import { Project } from '../../project/entities/project.entity.js';
+import { ProjectFile } from '../../project/entities/project-file.entity.js';
+import { OrganizationMember } from '../entities/organization-member.entity.js';
+import { StripeEvent } from '../entities/stripe-event.entity.js';
 import { EmailService } from '../../../common/services/email.service.js';
 import { NotificationService } from '../../activity/services/notification.service.js';
 import { OrganizationRepository } from '../repositories/organization.repository.js';
 import { NotificationType } from '../../activity/entities/notification.entity.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
+
 
 export class StripeService extends BaseService {
   private stripe: Stripe;
@@ -54,16 +60,30 @@ export class StripeService extends BaseService {
       `Creating checkout session for org: ${organizationId}, plan: ${plan}, cadence: ${cadence}`,
     );
 
-    const countryCode = getCountryCode(req);
+    const countryCode = await getCountryCode(req);
     const useRegional = isRegionalMarket(countryCode);
 
-    const priceGroup = useRegional
+    // Fix #5: Select the correct Stripe Price ID based on plan + region + cadence
+    if (plan === SubscriptionPlan.FREE || plan === SubscriptionPlan.ENTERPRISE) {
+      throw new AppError(
+        plan === SubscriptionPlan.FREE
+          ? 'Cannot subscribe to Free plan via checkout'
+          : 'Enterprise plan requires contacting sales',
+        400,
+      );
+    }
+
+    const regionPrices = useRegional
       ? BILLING_CONFIG.PRICES.REGIONAL_BD
       : BILLING_CONFIG.PRICES.GLOBAL;
+    const planPrices = regionPrices[plan];
+    if (!planPrices) {
+      throw new AppError(`No pricing configured for plan: ${plan}`, 400);
+    }
     const priceId =
       cadence === SubscriptionCadence.YEARLY
-        ? priceGroup.YEARLY.priceId
-        : priceGroup.MONTHLY.priceId;
+        ? planPrices.YEARLY.priceId
+        : planPrices.MONTHLY.priceId;
 
     // Get current member count for initial quantity
     const memberRepo = AppDataSource.getRepository('organization_members');
@@ -95,7 +115,7 @@ export class StripeService extends BaseService {
           countryCode,
         },
       },
-      success_url: `${env.frontendUrl}/dashboard/billing?success=true`,
+      success_url: `${env.frontendUrl}/dashboard/billing?success=true&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${env.frontendUrl}/dashboard/billing?canceled=true`,
       ...customerParams,
       metadata: {
@@ -122,6 +142,53 @@ export class StripeService extends BaseService {
     });
 
     return session.url;
+  }
+
+  /**
+   * Directly verify a completed checkout session with Stripe and sync the subscription.
+   * This is the primary mechanism for updating the subscription after checkout —
+   * it works in local dev where webhooks can't reach localhost.
+   */
+  async verifyCheckoutSession(sessionId: string, organizationId: string) {
+    this.logger.info(
+      `Verifying checkout session: ${sessionId} for org: ${organizationId}`,
+    );
+
+    const session = await this.stripe.checkout.sessions.retrieve(sessionId);
+
+    // Validate the session belongs to this organization
+    if (session.metadata?.organizationId !== organizationId) {
+      throw new AppError('Session does not belong to this organization', 403);
+    }
+
+    if (session.status !== 'complete') {
+      this.logger.info(
+        `Session ${sessionId} is not yet complete (status: ${session.status})`,
+      );
+      return { verified: false, status: session.status };
+    }
+
+    const stripeSubId = (session as any).subscription as string;
+    if (!stripeSubId) {
+      throw new AppError('No subscription found in checkout session', 422);
+    }
+
+    const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
+    const stripeCustomerId = session.customer as string;
+
+    await this.finalizeSubscriptionUpdate(
+      organizationId,
+      stripeSub,
+      stripeCustomerId,
+    );
+
+    this.logger.info(
+      `Successfully verified and synced subscription for org: ${organizationId}`,
+    );
+
+    // Return the updated subscription data
+    const result = await this.getSubscription(organizationId);
+    return { verified: true, subscription: result };
   }
 
   async createPortalSession(organizationId: string) {
@@ -152,17 +219,27 @@ export class StripeService extends BaseService {
     let accountId = org.stripeAccountId;
 
     if (!accountId) {
-      const account = await this.stripe.accounts.create({
-        type: 'standard',
-      });
-      accountId = account.id;
-      await AppDataSource.getRepository('organizations').update(
-        organizationId,
-        {
-          stripe_account_id: accountId,
-          stripe_connect_status: 'PENDING',
-        },
-      );
+      try {
+        const account = await this.stripe.accounts.create({
+          type: 'standard',
+        });
+        accountId = account.id;
+        await AppDataSource.getRepository('organizations').update(
+          organizationId,
+          {
+            stripe_account_id: accountId,
+            stripe_connect_status: 'PENDING',
+          },
+        );
+      } catch (err: any) {
+        if (err?.message?.includes("signed up for Connect")) {
+          throw new AppError(
+            "Stripe Connect is not enabled on your Stripe account. Please sign up for Connect at https://dashboard.stripe.com/connect in your Stripe Dashboard to enable this feature.",
+            400
+          );
+        }
+        throw err;
+      }
     }
 
     const accountLink = await this.stripe.accountLinks.create({
@@ -178,7 +255,10 @@ export class StripeService extends BaseService {
   async createClientInvoiceCheckout(invoiceId: string, slug: string) {
     const invoice: any = await AppDataSource.getRepository('invoices').findOne({
       where: { id: invoiceId, organization: { slug } },
-      relations: ['organization', 'project'],
+      relations: {
+        organization: true,
+        project: true
+      } as any,
     });
 
     if (!invoice) throw new AppError('Invoice not found', 404);
@@ -205,6 +285,9 @@ export class StripeService extends BaseService {
           },
         ],
         mode: 'payment',
+        payment_intent_data: {
+          application_fee_amount: Math.round(amountInCents * 0.015), // 1.5% platform fee split
+        },
         success_url: `${env.frontendUrl}/portal/${slug}/project/${invoice.projectId}?invoice_success=true`,
         cancel_url: `${env.frontendUrl}/portal/${slug}/project/${invoice.projectId}?invoice_canceled=true`,
         metadata: {
@@ -230,9 +313,15 @@ export class StripeService extends BaseService {
 
     if (!sub) return null;
 
-    const planLimits =
-      BILLING_CONFIG.LIMITS[sub.plan] ??
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE];
+    // Load Plan to fetch current configuration
+    const planRepo = AppDataSource.getRepository(Plan);
+    let planDetails = await planRepo.findOne({ where: { name: sub.plan } });
+    if (!planDetails && sub.plan === 'BASIC') {
+      planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
+    }
+    if (!planDetails) {
+      planDetails = await planRepo.findOne({ where: { name: 'FREE' } });
+    }
 
     const trialDaysRemaining =
       sub.status === SubscriptionStatus.TRIALING && sub.currentPeriodEnd
@@ -245,13 +334,27 @@ export class StripeService extends BaseService {
           )
         : null;
 
+    // Sum storage bytes
+    const fileRepo = AppDataSource.getRepository(ProjectFile);
+    const storageResult = await fileRepo
+      .createQueryBuilder('file')
+      .select('SUM(file.size)', 'totalBytes')
+      .where('file.organizationId = :organizationId', { organizationId })
+      .getRawOne();
+    const storageBytesUsed = parseInt(storageResult?.totalBytes || '0', 10);
+
+    const quotaMb = planDetails?.includedStorageMb ?? 1024;
+    const policy = sub.storagePolicyOverride || planDetails?.storagePolicy || 'BLOCK';
+
     return {
       ...sub,
       limits: {
-        maxMembers: planLimits.MAX_MEMBERS,
-        maxProjects: planLimits.MAX_PROJECTS,
-        maxStorageMb: planLimits.MAX_STORAGE_MB,
+        maxMembers: planDetails?.includedSeats ?? 5,
+        maxProjects: planDetails?.includedProjects ?? 3,
+        maxStorageMb: quotaMb,
       },
+      storageBytesUsed,
+      storagePolicy: policy,
       trialDaysRemaining,
     };
   }
@@ -261,14 +364,14 @@ export class StripeService extends BaseService {
     if (!sub?.stripeCustomerId) return null;
 
     try {
-      const upcoming = await this.stripe.invoices.retrieveUpcoming({
+      const upcoming = await (this.stripe.invoices as any).retrieveUpcoming({
         customer: sub.stripeCustomerId,
       });
       return {
         amountDue: upcoming.amount_due / 100,
         currency: upcoming.currency,
         periodEnd: new Date(upcoming.period_end * 1000).toISOString(),
-        lines: upcoming.lines.data.map((l) => ({
+        lines: upcoming.lines.data.map((l: any) => ({
           description: l.description,
           amount: (l.amount ?? 0) / 100,
           quantity: l.quantity,
@@ -283,36 +386,21 @@ export class StripeService extends BaseService {
     }
   }
 
-  getPlanConfig() {
+  async getPlanConfig() {
+    const planRepo = AppDataSource.getRepository(Plan);
+    const plans = await planRepo.find({ order: { basePriceCents: 'ASC' } });
+
     return {
+      plans,
       global: {
-        monthly: BILLING_CONFIG.PRICES.GLOBAL.MONTHLY.amount / 100,
-        yearly: BILLING_CONFIG.PRICES.GLOBAL.YEARLY.amount / 100,
+        monthly: BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.BASIC].MONTHLY.amount / 100,
+        yearly: BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.BASIC].YEARLY.amount / 100,
       },
       bd: {
-        monthly: BILLING_CONFIG.PRICES.REGIONAL_BD.MONTHLY.amount / 100,
-        yearly: BILLING_CONFIG.PRICES.REGIONAL_BD.YEARLY.amount / 100,
+        monthly: BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.BASIC].MONTHLY.amount / 100,
+        yearly: BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.BASIC].YEARLY.amount / 100,
       },
       trialDays: BILLING_CONFIG.TRIAL_DAYS,
-      limits: {
-        free: {
-          members: BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_MEMBERS,
-          projects: BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_PROJECTS,
-          storageMb:
-            BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_STORAGE_MB,
-        },
-        basic: {
-          members: BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_MEMBERS,
-          projects: BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_PROJECTS,
-          storageMb:
-            BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_STORAGE_MB,
-        },
-        pro: {
-          members: null,
-          projects: null,
-          storageMb: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_STORAGE_MB,
-        },
-      },
     };
   }
 
@@ -355,7 +443,7 @@ export class StripeService extends BaseService {
       throw new AppError(`Webhook Error: ${err.message}`, 400);
     }
 
-    const eventRepo = AppDataSource.getRepository('StripeEvent');
+    const eventRepo = AppDataSource.getRepository(StripeEvent);
     const existingEvent = await eventRepo.findOne({ where: { id: event.id } });
     if (existingEvent) {
       this.logger.info(
@@ -414,7 +502,7 @@ export class StripeService extends BaseService {
   }
 
   private async handlePaymentSucceeded(invoice: Stripe.Invoice) {
-    const stripeSubId = invoice.subscription as string;
+    const stripeSubId = (invoice as any).subscription as string;
     if (!stripeSubId) return;
 
     const sub = await this.subRepo.findOne({
@@ -427,10 +515,12 @@ export class StripeService extends BaseService {
     if (sub.status === SubscriptionStatus.PAST_DUE) {
       sub.status = SubscriptionStatus.ACTIVE;
     }
+    sub.dunningCount = 0;
+    sub.isResourceLocked = false;
 
     // Update period end if available
     const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
-    sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+    sub.currentPeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
     await this.subRepo.save(sub);
 
     await this.activityService.log({
@@ -459,7 +549,7 @@ export class StripeService extends BaseService {
   }
 
   private async handlePaymentFailure(invoice: Stripe.Invoice) {
-    const stripeSubId = invoice.subscription as string;
+    const stripeSubId = (invoice as any).subscription as string;
     if (!stripeSubId) return;
 
     const sub = await this.subRepo.findOne({
@@ -467,6 +557,13 @@ export class StripeService extends BaseService {
     });
     if (sub) {
       sub.status = SubscriptionStatus.PAST_DUE;
+      sub.dunningCount = (sub.dunningCount ?? 0) + 1;
+      
+      // If payment fails 3 or more times, trigger resource lock (freeze workspace)
+      if (sub.dunningCount >= 3) {
+        sub.isResourceLocked = true;
+      }
+      
       await this.subRepo.save(sub);
 
       await this.activityService.log({
@@ -478,6 +575,7 @@ export class StripeService extends BaseService {
         metadata: {
           invoiceId: invoice.id,
           amount: (invoice.amount_due ?? 0) / 100,
+          dunningCount: sub.dunningCount,
         },
       });
 
@@ -493,8 +591,9 @@ export class StripeService extends BaseService {
           userId: owner.userId,
           organizationId: sub.organizationId,
           type: NotificationType.SYSTEM,
-          message:
-            'Your recent payment failed. Please update your billing info to avoid workspace freezing.',
+          message: sub.isResourceLocked
+            ? 'Your workspace is frozen due to multiple failed payments. Please update your payment method to restore access.'
+            : 'Your recent payment failed. Please update your billing info to avoid workspace freezing.',
           data: { invoiceId: invoice.id },
         });
       }
@@ -528,7 +627,7 @@ export class StripeService extends BaseService {
         (session as any).customer_metadata?.organizationId;
 
       if (!orgId) {
-        const stripeSubId = session.subscription as string;
+        const stripeSubId = (session as any).subscription as string;
         if (stripeSubId) {
           this.logger.info(`Checking subscription ${stripeSubId} for metadata`);
           const stripeSub =
@@ -547,7 +646,7 @@ export class StripeService extends BaseService {
         return;
       }
 
-      const stripeSubId = session.subscription as string;
+      const stripeSubId = (session as any).subscription as string;
       const stripeCustomerId = session.customer as string;
 
       this.logger.info(
@@ -567,18 +666,11 @@ export class StripeService extends BaseService {
     stripeSub: Stripe.Subscription,
     stripeCustomerId: string,
   ) {
-    const activePriceIds = new Set([
-      env.stripe.globalMonthlyPriceId,
-      env.stripe.globalYearlyPriceId,
-      env.stripe.bdMonthlyPriceId,
-      env.stripe.bdYearlyPriceId,
-    ]);
+    // Fix #5: Use deterministic price-to-plan mapping instead of a set-based guess
     const priceId = stripeSub.items.data[0].price.id;
-    const plan = activePriceIds.has(priceId)
-      ? SubscriptionPlan.PRO
-      : SubscriptionPlan.BASIC;
+    const plan = resolvePlanFromPriceId(priceId);
 
-    this.logger.info(`Calculated plan: ${plan}`);
+    this.logger.info(`Resolved plan from price ${priceId}: ${plan}`);
 
     let sub = await this.subRepo.findOne({ where: { organizationId: orgId } });
     const isNew = !sub;
@@ -595,7 +687,7 @@ export class StripeService extends BaseService {
     sub.stripeCustomerId = stripeCustomerId;
     sub.stripeSubscriptionId = stripeSub.id;
     sub.status = stripeSub.status.toUpperCase() as SubscriptionStatus;
-    sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+    sub.currentPeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
     sub.plan = plan;
     sub.cadence =
       (stripeSub.metadata?.cadence as SubscriptionCadence) ||
@@ -606,6 +698,53 @@ export class StripeService extends BaseService {
     await this.subRepo.save(sub);
     this.logger.info(`Subscription saved successfully for org: ${orgId}`);
 
+    // Enforce limits (active projects and seat count check)
+    try {
+      const planRepo = AppDataSource.getRepository(Plan);
+      let planDetails = await planRepo.findOne({ where: { name: plan } });
+      if (!planDetails && plan === 'BASIC') {
+        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
+      }
+      if (planDetails) {
+        const maxProjects = planDetails.includedProjects;
+        const maxSeats = planDetails.includedSeats;
+
+        // Auto-archive oldest excess projects if above limit
+        const projectRepo = AppDataSource.getRepository(Project);
+        const activeProjects = await projectRepo.find({
+          where: { organizationId: orgId, isArchived: false },
+          order: { createdAt: 'ASC' },
+        });
+
+        if (activeProjects.length > maxProjects) {
+          this.logger.info(`Organization ${orgId} downgraded. Archiving excess projects (limit: ${maxProjects})`);
+          const excessProjects = activeProjects.slice(maxProjects);
+          for (const proj of excessProjects) {
+            proj.isArchived = true;
+            proj.archivedAt = new Date();
+            await projectRepo.save(proj);
+          }
+        }
+
+        // Lock workspace resources if seat count is exceeded
+        const memberRepo = AppDataSource.getRepository(OrganizationMember);
+        const activeMembersCount = await memberRepo.count({
+          where: { organizationId: orgId },
+        });
+
+        if (activeMembersCount > maxSeats) {
+          sub.isResourceLocked = true;
+          await this.subRepo.save(sub);
+          this.logger.info(`Organization ${orgId} resource locked. Seats active: ${activeMembersCount} (limit: ${maxSeats})`);
+        } else {
+          sub.isResourceLocked = false;
+          await this.subRepo.save(sub);
+        }
+      }
+    } catch (limitErr) {
+      this.logger.error('Failed to enforce plan limits on downgrade:', limitErr);
+    }
+
     // Send welcome email for brand new subscriptions
     if (isNew) {
       try {
@@ -615,7 +754,7 @@ export class StripeService extends BaseService {
           const emailService = new EmailService();
           const trialEnd =
             stripeSub.status === 'trialing'
-              ? new Date(stripeSub.current_period_end * 1000)
+              ? new Date((stripeSub as any).current_period_end * 1000)
               : undefined;
           await emailService.sendSubscriptionActivated(
             owner.user.email,
@@ -705,7 +844,7 @@ export class StripeService extends BaseService {
     });
 
     if (sub) {
-      const stripePeriodEnd = new Date(stripeSub.current_period_end * 1000);
+      const stripePeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
       if (
         sub.currentPeriodEnd &&
         stripePeriodEnd < sub.currentPeriodEnd &&
@@ -716,16 +855,9 @@ export class StripeService extends BaseService {
         );
         return;
       }
-      const activePriceIds = new Set([
-        env.stripe.globalMonthlyPriceId,
-        env.stripe.globalYearlyPriceId,
-        env.stripe.bdMonthlyPriceId,
-        env.stripe.bdYearlyPriceId,
-      ]);
+      // Fix #5: Use deterministic price-to-plan mapping
       const priceId = stripeSub.items.data[0].price.id;
-      const plan = activePriceIds.has(priceId)
-        ? SubscriptionPlan.PRO
-        : SubscriptionPlan.BASIC;
+      const plan = resolvePlanFromPriceId(priceId);
 
       // Accurate Stripe → internal status mapping
       const stripeStatus = stripeSub.status;
@@ -750,7 +882,7 @@ export class StripeService extends BaseService {
 
       const previousCancelAtPeriodEnd = sub.cancelAtPeriodEnd;
       sub.status = newStatus;
-      sub.currentPeriodEnd = new Date(stripeSub.current_period_end * 1000);
+      sub.currentPeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
       sub.plan = plan;
       sub.quantity = stripeSub.items.data[0].quantity || sub.quantity;
       sub.cancelAtPeriodEnd = stripeSub.cancel_at_period_end;
@@ -796,9 +928,14 @@ export class StripeService extends BaseService {
 
     if (sub?.stripeSubscriptionId) {
       try {
-        await this.stripe.subscriptions.cancel(sub.stripeSubscriptionId);
+        // Fix #17: Cancel at period end — user keeps access until billing cycle ends
+        await this.stripe.subscriptions.update(sub.stripeSubscriptionId, {
+          cancel_at_period_end: true,
+        });
+        sub.cancelAtPeriodEnd = true;
+        await this.subRepo.save(sub);
         this.logger.info(
-          `Canceled Stripe subscription for org: ${organizationId}`,
+          `Scheduled cancellation at period end for org: ${organizationId}`,
         );
       } catch (err) {
         this.logger.error(
@@ -806,6 +943,29 @@ export class StripeService extends BaseService {
           err,
         );
         // Continue anyway to allow organization deletion
+      }
+    }
+  }
+
+  /**
+   * Fix #17: Force-cancel (immediate) — only for org deletion or admin override
+   */
+  async forceCancel(organizationId: string) {
+    const sub = await this.subRepo.findOne({
+      where: { organizationId },
+    });
+
+    if (sub?.stripeSubscriptionId) {
+      try {
+        await this.stripe.subscriptions.cancel(sub.stripeSubscriptionId);
+        this.logger.info(
+          `Force-canceled Stripe subscription for org: ${organizationId}`,
+        );
+      } catch (err) {
+        this.logger.error(
+          `Failed to force-cancel Stripe subscription for org: ${organizationId}`,
+          err,
+        );
       }
     }
   }

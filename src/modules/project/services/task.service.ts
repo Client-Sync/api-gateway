@@ -12,7 +12,7 @@ import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
 import { env } from '../../../config/env.js';
 import { sanitize } from '../../../common/utils/sanitize.utils.js';
 import { TaskHistoryService } from './task-history.service.js';
-import { AutomationService } from './automation.service.js';
+import { AutomationEngineService } from './automation-engine.service.js';
 import { getIO } from '../../../config/socket.js';
 
 export class TaskService extends BaseService {
@@ -135,7 +135,7 @@ export class TaskService extends BaseService {
     if (allAssigneeIds.length > 0) {
       const users = await this.userRepo.find({
         where: { id: In(allAssigneeIds) },
-        select: ['id', 'name', 'email', 'avatarUrl'],
+        select: ['id', 'name', 'email', 'avatarUrl'] as any,
       });
       usersMap = users.reduce(
         (acc, user) => {
@@ -167,13 +167,14 @@ export class TaskService extends BaseService {
   async getTaskById(id: string, organizationId: string) {
     const task = await this.repo.findOne({
       where: { id, organizationId },
-      relations: [
-        'assignee',
-        'subtasks',
-        'subtasks.assignee',
-        'parentTask',
-        'project',
-      ],
+      relations: {
+        assignee: true,
+        subtasks: {
+          assignee: true
+        },
+        parentTask: true,
+        project: true
+      } as any,
     });
     if (!task) throw new Error('Task not found');
     if (task.description) {
@@ -205,7 +206,7 @@ export class TaskService extends BaseService {
     if (allIds.length > 0) {
       const users = await this.userRepo.find({
         where: { id: In(allIds) },
-        select: ['id', 'name', 'email', 'avatarUrl'],
+        select: ['id', 'name', 'email', 'avatarUrl'] as any,
       });
       const usersMap = users.reduce(
         (acc, u) => {
@@ -241,12 +242,14 @@ export class TaskService extends BaseService {
     const projectRepo = AppDataSource.getRepository(Project);
     const project = await projectRepo.findOne({
       where: { id: projectId, organization: { slug } },
-      relations: ['organization'],
+      relations: {
+        organization: true
+      } as any,
     });
     if (!project) return [];
     const tasks = await this.repo.find({
       where: { projectId, organizationId: project.organizationId },
-      select: ['id', 'name', 'description', 'status', 'dueDate', 'createdAt'],
+      select: ['id', 'name', 'description', 'status', 'dueDate', 'createdAt'] as any,
       order: { createdAt: 'DESC' },
     });
     return tasks.map((task) => ({
@@ -379,10 +382,10 @@ export class TaskService extends BaseService {
       const task = this.repo.create(data);
       const saved = await this.repo.save(task);
 
-      // Run status changed automations on creation
-      const automationService = new AutomationService();
-      const finalSaved = await automationService.runAutomations(
-        'STATUS_CHANGED',
+      // Run TASK_CREATED automations on creation
+      const automationEngine = new AutomationEngineService();
+      const finalSaved = await automationEngine.runAutomations(
+        'TASK_CREATED',
         saved as unknown as Task,
         null,
         data.organizationId,
@@ -615,7 +618,9 @@ export class TaskService extends BaseService {
       await this.repo.update({ id, organizationId }, data);
       const updated = await this.repo.findOne({
         where: { id, organizationId },
-        relations: ['assignee'],
+        relations: {
+          assignee: true
+        } as any,
       });
       if (updated?.description) {
         updated.description = cryptoUtils.decrypt(
@@ -626,21 +631,30 @@ export class TaskService extends BaseService {
 
       let finalTask: Task | null = updated;
       if (updated) {
-        const automationService = new AutomationService();
+        const automationEngine = new AutomationEngineService();
         if (data.status !== undefined && data.status !== task.status) {
-          finalTask = await automationService.runAutomations(
+          finalTask = await automationEngine.runAutomations(
             'STATUS_CHANGED',
             finalTask as Task,
             task,
             organizationId,
             userId,
           );
+          if (data.status === 'DONE') {
+            finalTask = await automationEngine.runAutomations(
+              'TASK_COMPLETED',
+              finalTask as Task,
+              task,
+              organizationId,
+              userId,
+            );
+          }
         }
         if (
           data.assigneeId !== undefined &&
           data.assigneeId !== task.assigneeId
         ) {
-          finalTask = await automationService.runAutomations(
+          finalTask = await automationEngine.runAutomations(
             'ASSIGNEE_CHANGED',
             finalTask as Task,
             task,
@@ -649,7 +663,7 @@ export class TaskService extends BaseService {
           );
         }
         if (data.priority !== undefined && data.priority !== task.priority) {
-          finalTask = await automationService.runAutomations(
+          finalTask = await automationEngine.runAutomations(
             'PRIORITY_CHANGED',
             finalTask as Task,
             task,
@@ -834,7 +848,9 @@ export class TaskService extends BaseService {
     return this.safeExecute(async () => {
       const tasks = await this.repo.find({
         where: { projectId, organizationId },
-        relations: ['assignee'],
+        relations: {
+          assignee: true
+        } as any,
         order: { taskNumber: 'ASC' },
       });
 

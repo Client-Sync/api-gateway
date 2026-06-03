@@ -1,21 +1,21 @@
 # Stage 1: Build
-FROM node:20 AS builder
+FROM node:22 AS builder
 
 WORKDIR /app
 
 # Install pnpm
-RUN npm install -g pnpm
+RUN npm install -g pnpm@latest
 
 # Install dependencies (cached layer)
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install
+RUN HUSKY=0 pnpm install --ignore-scripts
 
 # Copy source and config for build
 COPY . .
 RUN pnpm build
 
 # Stage 2: Production
-FROM node:20 AS production
+FROM node:22 AS production
 
 WORKDIR /app
 

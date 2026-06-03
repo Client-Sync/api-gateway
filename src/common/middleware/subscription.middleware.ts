@@ -5,43 +5,25 @@ import {
   SubscriptionPlan,
   SubscriptionStatus,
 } from '../../modules/organization/entities/subscription.entity.js';
+import { Plan, StoragePolicy } from '../../modules/organization/entities/plan.entity.js';
 import { AppError } from '../exceptions/app-error.js';
 import { Project } from '../../modules/project/entities/project.entity.js';
 import { OrganizationMember } from '../../modules/organization/entities/organization-member.entity.js';
-
-import { BILLING_CONFIG } from '../../config/billing.config.js';
+import { ProjectFile } from '../../modules/project/entities/project-file.entity.js';
+import { UsageCacheService } from '../services/usage-cache.service.js';
 
 export const PLAN_LIMITS = {
   [SubscriptionPlan.FREE]: {
-    maxActiveProjects:
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_PROJECTS,
-    maxArchivedProjects:
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_ARCHIVED_PROJECTS,
-    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].MAX_MEMBERS,
-    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.FREE].FEATURES,
+    features: [] as string[],
   },
   [SubscriptionPlan.BASIC]: {
-    maxActiveProjects:
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_PROJECTS,
-    maxArchivedProjects:
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_ARCHIVED_PROJECTS,
-    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].MAX_MEMBERS,
-    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.BASIC].FEATURES,
+    features: ['private-projects', 'meetings'] as string[],
   },
   [SubscriptionPlan.PRO]: {
-    maxActiveProjects: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_PROJECTS,
-    maxArchivedProjects:
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_ARCHIVED_PROJECTS,
-    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].MAX_MEMBERS,
-    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.PRO].FEATURES,
+    features: ['private-projects', 'audit-logs', 'meetings', 'priority-support', 'custom-fields', 'automations'] as string[],
   },
   [SubscriptionPlan.ENTERPRISE]: {
-    maxActiveProjects:
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].MAX_PROJECTS,
-    maxArchivedProjects:
-      BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].MAX_ARCHIVED_PROJECTS,
-    maxMembers: BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].MAX_MEMBERS,
-    features: BILLING_CONFIG.LIMITS[SubscriptionPlan.ENTERPRISE].FEATURES,
+    features: ['private-projects', 'audit-logs', 'meetings', 'priority-support', 'sso', 'custom-fields', 'automations'] as string[],
   },
 };
 
@@ -57,11 +39,20 @@ export class SubscriptionMiddleware {
       let subscription = await subRepo.findOne({ where: { organizationId } });
 
       if (!subscription) {
-        subscription = subRepo.create({
-          organizationId,
-          plan: SubscriptionPlan.FREE,
-          status: SubscriptionStatus.ACTIVE,
-        });
+        // Automatically create and save the default FREE subscription to DB
+        subscription = await subRepo.save(
+          subRepo.create({
+            organizationId,
+            plan: SubscriptionPlan.FREE,
+            status: SubscriptionStatus.ACTIVE,
+          })
+        );
+      }
+
+      const planRepo = AppDataSource.getRepository(Plan);
+      let planDetails = await planRepo.findOne({ where: { name: subscription.plan } });
+      if (!planDetails) {
+        planDetails = await planRepo.findOne({ where: { name: 'FREE' } });
       }
 
       const now = new Date();
@@ -69,7 +60,7 @@ export class SubscriptionMiddleware {
       let isFrozen = false;
       let isGracePeriod = false;
 
-      // Only compute grace/frozen if the subscription is expired AND not actively active
+      // Frozen evaluation for expired subscriptions
       const isExpired =
         periodEnd &&
         now > periodEnd &&
@@ -77,8 +68,9 @@ export class SubscriptionMiddleware {
         subscription.status !== SubscriptionStatus.TRIALING;
 
       if (isExpired) {
+        const gracePeriodDays = planDetails?.gracePeriodDays ?? 7;
         const gracePeriodEnd = new Date(
-          periodEnd!.getTime() + 7 * 24 * 60 * 60 * 1000,
+          periodEnd!.getTime() + gracePeriodDays * 24 * 60 * 60 * 1000,
         );
         if (now > gracePeriodEnd) {
           isFrozen = true;
@@ -87,7 +79,6 @@ export class SubscriptionMiddleware {
         }
       }
 
-      // Also freeze immediately if status is CANCELED and period has ended
       if (
         subscription.status === SubscriptionStatus.CANCELED &&
         periodEnd &&
@@ -97,12 +88,36 @@ export class SubscriptionMiddleware {
         isGracePeriod = false;
       }
 
+      if (subscription.isResourceLocked) {
+        isFrozen = true;
+      }
+
+      // Fix #6: Read storage usage from Redis cache instead of raw SUM() per request
+      const totalBytes = await UsageCacheService.getStorageBytes(organizationId);
+
+      const quotaMb = planDetails?.includedStorageMb ?? 1024;
+      const quotaBytes = quotaMb * 1024 * 1024;
+      const storagePolicy = subscription.storagePolicyOverride || planDetails?.storagePolicy || StoragePolicy.BLOCK;
+      const isOverLimit = totalBytes > quotaBytes;
+
       req.subscription = {
         plan: subscription.plan,
         status: subscription.status,
         currentPeriodEnd: periodEnd,
         isFrozen,
         isGracePeriod,
+        storage: {
+          totalBytes,
+          quotaBytes,
+          policy: storagePolicy,
+          isOverLimit,
+        },
+        limits: {
+          maxActiveProjects: planDetails?.includedProjects ?? 3,
+          maxArchivedProjects: planDetails?.maxArchivedProjects ?? 5,
+          maxMembers: planDetails?.includedSeats ?? 5,
+          features: planDetails?.features ?? [],
+        },
       };
 
       next();
@@ -123,15 +138,48 @@ export class SubscriptionMiddleware {
     next();
   };
 
-  static requireFeature = (feature: string) => {
-    return (req: Request, _res: Response, next: NextFunction) => {
-      const plan =
-        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
-      const limits = PLAN_LIMITS[plan];
-      if (!limits.features.includes(feature) && !req.user?.isSuperAdmin) {
+  static enforceStoragePolicy = (req: Request, _res: Response, next: NextFunction) => {
+    if (req.method === 'GET') return next();
+
+    const sub = req.subscription;
+    if (sub && sub.storage && sub.storage.isOverLimit) {
+      const policy = sub.storage.policy;
+      if (policy === StoragePolicy.BLOCK) {
         return next(
           new AppError(
-            `This feature (${feature}) is not available on your current ${plan} plan.`,
+            'Your organization has exceeded its included storage limit. Uploads are blocked. Please upgrade or delete existing files.',
+            402
+          )
+        );
+      }
+      if (policy === StoragePolicy.GRACE) {
+        // Enforce hard block if grace status indicates it's expired
+        const subRepo = AppDataSource.getRepository(Subscription);
+        subRepo.findOne({ where: { organizationId: req.organizationId } }).then((s) => {
+          if (s?.isGraceExpired) {
+            return next(
+              new AppError(
+                'Your billing storage grace period has expired. Uploads are frozen. Please upgrade or update payment info.',
+                402
+              )
+            );
+          }
+          next();
+        }).catch(next);
+        return;
+      }
+    }
+    next();
+  };
+
+
+  static requireFeature = (feature: string) => {
+    return (req: Request, _res: Response, next: NextFunction) => {
+      const limits = req.subscription?.limits;
+      if (!limits?.features.includes(feature) && !req.user?.isSuperAdmin) {
+        return next(
+          new AppError(
+            `This feature (${feature}) is not available on your current plan.`,
             402,
           ),
         );
@@ -140,9 +188,6 @@ export class SubscriptionMiddleware {
     };
   };
 
-  /**
-   * Blocks project creation if the org has reached its active project limit.
-   */
   static checkProjectLimit = async (
     req: Request,
     _res: Response,
@@ -151,19 +196,15 @@ export class SubscriptionMiddleware {
     try {
       if (req.method !== 'POST') return next();
 
-      const plan =
-        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
-      const limit = PLAN_LIMITS[plan].maxActiveProjects;
+      const limit = req.subscription?.limits?.maxActiveProjects ?? 3;
 
-      const projectRepo = AppDataSource.getRepository(Project);
-      const count = await projectRepo.count({
-        where: { organizationId: req.organizationId, isArchived: false },
-      });
+      // Fix #6: Use cached project count
+      const count = await UsageCacheService.getActiveProjectCount(req.organizationId!);
 
       if (count >= limit && !req.user?.isSuperAdmin) {
         return next(
           new AppError(
-            `You've reached the limit of ${limit} active project${limit === 1 ? '' : 's'} on the ${plan} plan. Archive or delete a project, or upgrade your plan.`,
+            `You've reached the limit of ${limit} active project${limit === 1 ? '' : 's'} on your current plan. Archive or delete a project, or upgrade your plan.`,
             402,
           ),
         );
@@ -175,18 +216,13 @@ export class SubscriptionMiddleware {
     }
   };
 
-  /**
-   * Blocks archiving a project if the org has reached its archived project limit.
-   */
   static checkArchiveLimit = async (
     req: Request,
     _res: Response,
     next: NextFunction,
   ) => {
     try {
-      const plan =
-        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
-      const limit = PLAN_LIMITS[plan].maxArchivedProjects;
+      const limit = req.subscription?.limits?.maxArchivedProjects ?? 5;
 
       if (limit >= 999999 || req.user?.isSuperAdmin) return next();
 
@@ -198,7 +234,7 @@ export class SubscriptionMiddleware {
       if (count >= limit) {
         return next(
           new AppError(
-            `You've reached the limit of ${limit} archived project${limit === 1 ? '' : 's'} on the ${plan} plan. Delete an archived project or upgrade your plan to archive more.`,
+            `You've reached the limit of ${limit} archived project${limit === 1 ? '' : 's'} on your current plan. Delete an archived project or upgrade your plan to archive more.`,
             402,
           ),
         );
@@ -210,18 +246,13 @@ export class SubscriptionMiddleware {
     }
   };
 
-  /**
-   * Blocks restoring (unarchiving) a project if the org has reached its active project limit.
-   */
   static checkRestoreLimit = async (
     req: Request,
     _res: Response,
     next: NextFunction,
   ) => {
     try {
-      const plan =
-        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
-      const limit = PLAN_LIMITS[plan].maxActiveProjects;
+      const limit = req.subscription?.limits?.maxActiveProjects ?? 3;
 
       if (limit >= 999999 || req.user?.isSuperAdmin) return next();
 
@@ -253,19 +284,15 @@ export class SubscriptionMiddleware {
     try {
       if (req.method !== 'POST') return next();
 
-      const plan =
-        (req.subscription?.plan as SubscriptionPlan) || SubscriptionPlan.FREE;
-      const limit = PLAN_LIMITS[plan].maxMembers;
+      const limit = req.subscription?.limits?.maxMembers ?? 5;
 
-      const memberRepo = AppDataSource.getRepository(OrganizationMember);
-      const count = await memberRepo.count({
-        where: { organizationId: req.organizationId },
-      });
+      // Fix #6: Use cached member count
+      const count = await UsageCacheService.getMemberCount(req.organizationId!);
 
       if (count >= limit && !req.user?.isSuperAdmin) {
         return next(
           new AppError(
-            `You've reached the limit of ${limit} member${limit === 1 ? '' : 's'} on the ${plan} plan. Please upgrade your plan to invite more members.`,
+            `You've reached the limit of ${limit} member${limit === 1 ? '' : 's'} on your current plan. Please upgrade your plan to invite more members.`,
             402,
           ),
         );

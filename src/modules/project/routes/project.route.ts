@@ -21,11 +21,28 @@ import { SprintController } from '../controllers/sprint.controller.js';
 import { TaskHistoryController } from '../controllers/task-history.controller.js';
 import { TaskController } from '../controllers/task.controller.js';
 import { TimeEntryController } from '../controllers/time-entry.controller.js';
+import { GanttController } from '../controllers/gantt.controller.js';
+import { WorkflowStatusController } from '../controllers/workflow-status.controller.js';
+import { DashboardWidgetController } from '../controllers/dashboard-widget.controller.js';
+import { ProjectImportController } from '../controllers/project-import.controller.js';
+import { Container } from '../../../common/services/container.js';
 
 import {
   createProjectSchema,
   updateProjectSchema,
 } from '../validation/project.validation.js';
+import { createTaskSchema, updateTaskSchema } from '../validation/task.validation.js';
+import { createInvoiceSchema } from '../validation/invoice.validation.js';
+import {
+  createWorkflowStatusSchema,
+  updateWorkflowStatusSchema,
+  reorderWorkflowStatusesSchema,
+} from '../validation/workflow-status.validation.js';
+import {
+  createWidgetSchema,
+  updateWidgetSchema,
+  updateWidgetLayoutSchema,
+} from '../validation/dashboard-widget.validation.js';
 
 import {
   authRateLimiter,
@@ -56,6 +73,11 @@ const checklistController = new ChecklistController();
 const savedViewController = new SavedViewController();
 const templateController = new ProjectTemplateController();
 
+const ganttController = Container.resolve(GanttController);
+const workflowStatusController = Container.resolve(WorkflowStatusController);
+const widgetController = Container.resolve(DashboardWidgetController);
+const importController = Container.resolve(ProjectImportController);
+
 // FIX #10: Strict rate limiter for token generation (5 requests per minute per IP)
 const tokenRateLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -66,6 +88,19 @@ const tokenRateLimiter = rateLimit({
     success: false,
     statusCode: 429,
     message: 'Too many join requests, please slow down.',
+    data: null,
+  },
+});
+
+const importRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    statusCode: 429,
+    message: 'Too many import requests, please try again later.',
     data: null,
   },
 });
@@ -256,6 +291,9 @@ router.post(
   '/:orgId/projects/:projectId/files',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.preventFrozen,
+  SubscriptionMiddleware.enforceStoragePolicy,
   AuthMiddleware.requireProjectAccess,
   AuthMiddleware.authorize('projects:manage'),
   upload.single('file'),
@@ -305,6 +343,7 @@ router.post(
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.requireProjectAccess,
   AuthMiddleware.authorize('tasks:manage'),
+  ValidateMiddleware.validate(createTaskSchema),
   taskController.create,
 );
 
@@ -324,6 +363,7 @@ router.patch(
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.requireProjectAccess,
   AuthMiddleware.authorize('tasks:manage'),
+  ValidateMiddleware.validate(updateTaskSchema),
   taskController.update,
 );
 
@@ -556,7 +596,7 @@ router.post(
   '/:orgId/projects/:projectId/comments',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:read'),
+  AuthMiddleware.authorize('tasks:manage'),
   commentController.create,
 );
 
@@ -572,7 +612,7 @@ router.post(
   '/:orgId/projects/:projectId/tasks/:taskId/comments',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:read'),
+  AuthMiddleware.authorize('tasks:manage'),
   commentController.createOnTask,
 );
 
@@ -580,7 +620,7 @@ router.patch(
   '/:orgId/projects/:projectId/comments/:commentId',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:read'),
+  AuthMiddleware.authorize('tasks:manage'),
   commentController.update,
 );
 
@@ -588,7 +628,7 @@ router.delete(
   '/:orgId/projects/:projectId/comments/:commentId',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
-  AuthMiddleware.authorize('projects:read'),
+  AuthMiddleware.authorize('tasks:manage'),
   commentController.delete,
 );
 
@@ -639,6 +679,7 @@ router.post(
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.requireProjectAccess,
   AuthMiddleware.authorize('invoices:manage'),
+  ValidateMiddleware.validate(createInvoiceSchema),
   invoiceController.create,
 );
 
@@ -969,6 +1010,174 @@ router.delete(
   SubscriptionMiddleware.requireFeature('automations'),
   AuthMiddleware.authorize('projects:manage'),
   automationController.delete,
+);
+
+// ── Gantt Chart ──
+router.get(
+  '/:orgId/projects/:projectId/gantt',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:read'),
+  ganttController.getGanttData,
+);
+
+router.patch(
+  '/:orgId/projects/:projectId/gantt/:taskId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('tasks:manage'),
+  ganttController.updateTaskDates,
+);
+
+router.get(
+  '/:orgId/projects/:projectId/gantt/critical-path',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:read'),
+  ganttController.getCriticalPath,
+);
+
+// ── Workflow Statuses ──
+router.get(
+  '/:orgId/projects/:projectId/workflow-statuses',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:read'),
+  workflowStatusController.list,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/workflow-statuses',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:manage'),
+  ValidateMiddleware.validate(createWorkflowStatusSchema),
+  workflowStatusController.create,
+);
+
+router.patch(
+  '/:orgId/projects/:projectId/workflow-statuses/:id',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:manage'),
+  ValidateMiddleware.validate(updateWorkflowStatusSchema),
+  workflowStatusController.update,
+);
+
+router.delete(
+  '/:orgId/projects/:projectId/workflow-statuses/:id',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:manage'),
+  workflowStatusController.delete,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/workflow-statuses/reorder',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:manage'),
+  ValidateMiddleware.validate(reorderWorkflowStatusesSchema),
+  workflowStatusController.reorder,
+);
+
+// ── Dashboard Widgets ──
+router.get(
+  '/:orgId/widgets',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  widgetController.list,
+);
+
+router.post(
+  '/:orgId/widgets',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  ValidateMiddleware.validate(createWidgetSchema),
+  widgetController.create,
+);
+
+router.patch(
+  '/:orgId/widgets/layout',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  ValidateMiddleware.validate(updateWidgetLayoutSchema),
+  widgetController.updateLayout,
+);
+
+router.patch(
+  '/:orgId/widgets/:id',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  ValidateMiddleware.validate(updateWidgetSchema),
+  widgetController.update,
+);
+
+router.delete(
+  '/:orgId/widgets/:id',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  widgetController.delete,
+);
+
+// ── Invoice PDF ──
+router.get(
+  '/:orgId/projects/:projectId/invoices/:invoiceId/pdf',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('invoices:read'),
+  invoiceController.previewPdf,
+);
+
+router.get(
+  '/:orgId/projects/:projectId/invoices/:invoiceId/pdf/download',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('invoices:read'),
+  invoiceController.downloadPdf,
+);
+
+// ── Project Import ──
+router.post(
+  '/:orgId/projects/import/jira',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  importRateLimiter,
+  importController.importJira,
+);
+
+router.post(
+  '/:orgId/projects/import/trello',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  importRateLimiter,
+  importController.importTrello,
+);
+
+router.post(
+  '/:orgId/projects/import/csv',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  importRateLimiter,
+  importController.importCsv,
+);
+
+// ── Global Search ──
+router.get(
+  '/:orgId/search/global',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  searchController.globalSearch,
 );
 
 export default router;

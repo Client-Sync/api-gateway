@@ -39,6 +39,18 @@ export class Organization extends BaseEntity {
   })
   stripeConnectStatus!: string;
 
+  @Column({ name: 'company_email', type: 'varchar', length: 255, nullable: true })
+  companyEmail?: string;
+
+  @Column({ name: 'website_url', type: 'varchar', length: 255, nullable: true })
+  websiteUrl?: string;
+
+  @Column({ name: 'company_address', type: 'text', nullable: true })
+  companyAddress?: string;
+
+  @Column({ name: 'tax_id', type: 'varchar', length: 100, nullable: true })
+  taxId?: string;
+
   @OneToOne('Subscription', 'organization')
   subscription!: any;
 }

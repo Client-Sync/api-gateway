@@ -32,7 +32,9 @@ export class ProjectRepository {
   findAllByOrganizationSlug = async (slug: string) => {
     return this.repo.find({
       where: { organization: { slug }, isArchived: false, isPrivate: false },
-      relations: ['organization'],
+      relations: {
+        organization: true
+      } as any,
       order: { createdAt: 'DESC' },
     });
   };
@@ -40,7 +42,9 @@ export class ProjectRepository {
   findBySlugAndId = async (slug: string, id: string) => {
     return this.repo.findOne({
       where: { id, organization: { slug }, isPrivate: false },
-      relations: ['organization'],
+      relations: {
+        organization: true
+      } as any,
     });
   };
 

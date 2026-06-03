@@ -45,7 +45,7 @@ export class UserController extends BaseController {
 
       this.logger.info(`GET /users/${id} - getUserById called`);
 
-      const result = await this.service.getUserById(id);
+      const result = await this.service.getUserById(id as string);
 
       return this.sendResponse(res, result, 'User fetched successfully', 200);
     } catch (err) {
@@ -59,7 +59,7 @@ export class UserController extends BaseController {
 
       this.logger.info(`PATCH /users/${id} - updateUser called`);
 
-      const result = await this.service.updateUser(id, req.body);
+      const result = await this.service.updateUser(id as string, req.body);
 
       return this.sendResponse(res, result, 'User updated successfully', 200);
     } catch (err) {
@@ -73,7 +73,7 @@ export class UserController extends BaseController {
 
       this.logger.info(`DELETE /users/${id} - deleteUser called`);
 
-      await this.service.deleteUser(id);
+      await this.service.deleteUser(id as string);
 
       return this.sendResponse(res, null, 'User deleted successfully', 200);
     } catch (err) {

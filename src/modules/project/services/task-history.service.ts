@@ -9,7 +9,9 @@ export class TaskHistoryService extends BaseService {
     return this.safeExecute(async () => {
       return this.repo.find({
         where: { taskId, organizationId },
-        relations: ['user'],
+        relations: {
+          user: true
+        } as any,
         order: { createdAt: 'DESC' },
       });
     }, 'TaskHistoryService.listByTask');

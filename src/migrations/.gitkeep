@@ -1,0 +1,2 @@
+// Initial migration placeholder — run `pnpm migration:generate src/migrations/InitialSchema`
+// against a synced database to auto-generate the real DDL.

@@ -23,7 +23,20 @@ declare global {
         currentPeriodEnd?: Date;
         isFrozen: boolean;
         isGracePeriod: boolean;
+        storage?: {
+          totalBytes: number;
+          quotaBytes: number;
+          policy: string;
+          isOverLimit: boolean;
+        };
+        limits?: {
+          maxActiveProjects: number;
+          maxArchivedProjects: number;
+          maxMembers: number;
+          features: string[];
+        };
       };
+
       projectMember?: any;
     }
   }

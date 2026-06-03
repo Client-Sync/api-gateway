@@ -6,6 +6,7 @@ import { Logger } from '../logger/logger.js';
 import { env } from '../../config/env.js';
 import { AppDataSource } from '../../config/data-source.js';
 import { OrganizationMember } from '../../modules/organization/entities/organization-member.entity.js';
+import { redis } from '../../config/redis.js';
 
 interface JwtPayload {
   id: string;
@@ -14,11 +15,31 @@ interface JwtPayload {
   isSuperAdmin: boolean;
 }
 
-const membershipCache = new Map<
-  string,
-  { membership: any; timestamp: number }
->();
-const CACHE_TTL_MS = 10000; // 10-second TTL to optimize sequential/parallel API calls
+// Fix #15: Redis-backed membership cache (distributed across instances)
+const CACHE_TTL_SECONDS = 10;
+const CACHE_PREFIX = 'membership:';
+
+async function getCachedMembership(userId: string, orgId: string): Promise<any | null> {
+  try {
+    const raw = await redis.get(`${CACHE_PREFIX}${userId}:${orgId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function setCachedMembership(userId: string, orgId: string, membership: any): Promise<void> {
+  try {
+    await redis.set(
+      `${CACHE_PREFIX}${userId}:${orgId}`,
+      JSON.stringify(membership),
+      'EX',
+      CACHE_TTL_SECONDS,
+    );
+  } catch {
+    // Non-critical — continue without cache
+  }
+}
 
 export class AuthMiddleware {
   static authenticate = async (
@@ -74,10 +95,22 @@ export class AuthMiddleware {
         return next();
       }
 
-      const cacheKey = `${req.user!.id}:${orgId}`;
-      const cached = membershipCache.get(cacheKey);
-      if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-        req.membership = cached.membership;
+      if (req.method !== 'GET') {
+        const { Subscription } = await import('../../modules/organization/entities/subscription.entity.js');
+        const sub = await AppDataSource.getRepository(Subscription).findOne({
+          where: { organizationId: orgId },
+        });
+        if (sub?.isResourceLocked) {
+          throw new AppError(
+            'Your workspace is locked due to outstanding payments or plan limits. Please update your subscription billing details.',
+            402,
+          );
+        }
+      }
+
+      const cached = await getCachedMembership(req.user!.id, orgId);
+      if (cached) {
+        req.membership = cached;
         return next();
       }
 
@@ -89,7 +122,13 @@ export class AuthMiddleware {
           organizationId: orgId,
           deletedAt: IsNull(),
         },
-        relations: ['roles', 'roles.role', 'roles.role.permissions'],
+        relations: {
+          roles: {
+            role: {
+              permissions: true
+            }
+          }
+        } as any,
       });
 
       if (!membership) {
@@ -113,10 +152,7 @@ export class AuthMiddleware {
         permissions: permissions,
       };
 
-      membershipCache.set(cacheKey, {
-        membership: req.membership,
-        timestamp: Date.now(),
-      });
+      await setCachedMembership(req.user!.id, orgId, req.membership);
 
       next();
     } catch (err) {
@@ -130,7 +166,7 @@ export class AuthMiddleware {
     next: NextFunction,
   ) => {
     try {
-      const orgId = req.params.orgId || req.params.id;
+      const orgId = (req.params.orgId || req.params.id) as string;
 
       if (!orgId) {
         throw new AppError('Organization ID is required', 400);
@@ -142,10 +178,22 @@ export class AuthMiddleware {
         return next();
       }
 
-      const cacheKey = `${req.user!.id}:${orgId}`;
-      const cached = membershipCache.get(cacheKey);
-      if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-        req.membership = cached.membership;
+      if (req.method !== 'GET') {
+        const { Subscription } = await import('../../modules/organization/entities/subscription.entity.js');
+        const sub = await AppDataSource.getRepository(Subscription).findOne({
+          where: { organizationId: orgId },
+        });
+        if (sub?.isResourceLocked) {
+          throw new AppError(
+            'Your workspace is locked due to outstanding payments or plan limits. Please update your subscription billing details.',
+            402,
+          );
+        }
+      }
+
+      const cached = await getCachedMembership(req.user!.id, orgId);
+      if (cached) {
+        req.membership = cached;
         return next();
       }
 
@@ -157,7 +205,13 @@ export class AuthMiddleware {
           organizationId: orgId,
           deletedAt: IsNull(),
         },
-        relations: ['roles', 'roles.role', 'roles.role.permissions'],
+        relations: {
+          roles: {
+            role: {
+              permissions: true
+            }
+          }
+        } as any,
       });
 
       if (!membership) {
@@ -181,10 +235,7 @@ export class AuthMiddleware {
         permissions: permissions,
       };
 
-      membershipCache.set(cacheKey, {
-        membership: req.membership,
-        timestamp: Date.now(),
-      });
+      await setCachedMembership(req.user!.id, orgId, req.membership);
 
       next();
     } catch (err) {
@@ -271,7 +322,7 @@ export class AuthMiddleware {
         return next();
       }
 
-      const projectId = req.params.projectId || req.params.id;
+      const projectId = (req.params.projectId || req.params.id) as string;
       if (!projectId) {
         return next();
       }

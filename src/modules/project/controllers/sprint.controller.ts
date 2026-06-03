@@ -10,8 +10,8 @@ export class SprintController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Sprints retrieved successfully');
     } catch (err) {
@@ -23,8 +23,8 @@ export class SprintController extends BaseController {
     try {
       const result = await this.service.create({
         ...req.body,
-        projectId: req.params.projectId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        organizationId: (req.organizationId as string),
       });
       return this.sendResponse(res, result, 'Sprint created successfully', 201);
     } catch (err) {
@@ -35,8 +35,8 @@ export class SprintController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.update(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.body,
       );
       return this.sendResponse(res, result, 'Sprint updated successfully');
@@ -47,7 +47,7 @@ export class SprintController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.delete(req.params.id, req.organizationId!);
+      await this.service.delete(req.params.id as string, (req.organizationId as string));
       return this.sendResponse(res, null, 'Sprint deleted successfully');
     } catch (err) {
       return next(err);
@@ -57,8 +57,8 @@ export class SprintController extends BaseController {
   complete = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.completeSprint(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
         req.body,
       );
       return this.sendResponse(
@@ -74,8 +74,8 @@ export class SprintController extends BaseController {
   getBurndown = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getBurndownData(
-        req.params.id,
-        req.organizationId!,
+        req.params.id as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(
         res,

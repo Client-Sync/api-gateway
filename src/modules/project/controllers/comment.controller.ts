@@ -18,8 +18,8 @@ export class CommentController extends BaseController {
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Comments retrieved successfully');
     } catch (err) {
@@ -30,8 +30,8 @@ export class CommentController extends BaseController {
   listByTask = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByTask(
-        req.params.taskId,
-        req.organizationId!,
+        req.params.taskId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Comments retrieved successfully');
     } catch (err) {
@@ -43,15 +43,15 @@ export class CommentController extends BaseController {
     try {
       const result = await this.service.createComment({
         ...req.body,
-        projectId: req.params.projectId,
-        taskId: req.params.taskId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        taskId: req.params.taskId as string,
+        organizationId: (req.organizationId as string),
         userId: req.user!.id,
       });
 
       try {
         getIO()
-          .to(`project:${req.params.projectId}`)
+          .to(`project:${req.params.projectId as string}`)
           .emit('new_comment', result);
       } catch (wsErr) {
         return next(wsErr);
@@ -66,8 +66,8 @@ export class CommentController extends BaseController {
   listPublic = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listPublicByProject(
-        req.params.projectId,
-        req.params.slug,
+        req.params.projectId as string,
+        req.params.slug as string,
       );
       return this.sendResponse(res, result, 'Comments retrieved successfully');
     } catch (err) {
@@ -78,8 +78,8 @@ export class CommentController extends BaseController {
   createPublic = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.createPublicComment(
-        req.params.projectId,
-        req.params.slug,
+        req.params.projectId as string,
+        req.params.slug as string,
         req.body.content,
         req.body.clientName,
       );
@@ -93,14 +93,14 @@ export class CommentController extends BaseController {
     try {
       const result = await this.service.createComment({
         ...req.body,
-        projectId: req.params.projectId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        organizationId: (req.organizationId as string),
         userId: req.user!.id,
       });
 
       try {
         getIO()
-          .to(`project:${req.params.projectId}`)
+          .to(`project:${req.params.projectId as string}`)
           .emit('new_comment', result);
       } catch (wsErr) {
         return next(wsErr);
@@ -115,10 +115,10 @@ export class CommentController extends BaseController {
   update = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateComment(
-        req.params.commentId,
+        req.params.commentId as string,
         req.body.content,
         req.user!.id,
-        req.organizationId!,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Comment updated successfully');
     } catch (err) {
@@ -130,9 +130,9 @@ export class CommentController extends BaseController {
     try {
       const type = (req.query.type as 'me' | 'everyone') || 'everyone';
       await this.service.deleteComment(
-        req.params.commentId,
+        req.params.commentId as string,
         req.user!.id,
-        req.organizationId!,
+        (req.organizationId as string),
         type,
       );
       return this.sendResponse(res, null, 'Comment deleted successfully');
@@ -144,10 +144,10 @@ export class CommentController extends BaseController {
   react = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.toggleReaction(
-        req.params.commentId,
+        req.params.commentId as string,
         req.body.emoji,
         req.user!.id,
-        req.organizationId!,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Reaction toggled');
     } catch (err) {
@@ -158,9 +158,9 @@ export class CommentController extends BaseController {
   togglePin = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.togglePin(
-        req.params.commentId,
-        req.params.projectId,
-        req.organizationId!,
+        req.params.commentId as string,
+        req.params.projectId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Comment pin status toggled');
     } catch (err) {
@@ -171,9 +171,9 @@ export class CommentController extends BaseController {
   toggleDecision = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.toggleDecision(
-        req.params.commentId,
-        req.params.projectId,
-        req.organizationId!,
+        req.params.commentId as string,
+        req.params.projectId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Comment decision status toggled');
     } catch (err) {

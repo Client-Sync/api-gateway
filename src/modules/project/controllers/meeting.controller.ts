@@ -16,8 +16,8 @@ export class MeetingController extends BaseController {
       const result = await this.service.createMeeting({
         title: req.body.title,
         description: req.body.description,
-        projectId: req.params.projectId,
-        organizationId: req.organizationId!,
+        projectId: req.params.projectId as string,
+        organizationId: (req.organizationId as string),
         createdBy: req.user!.id,
         scheduledAt: req.body.scheduledAt
           ? new Date(req.body.scheduledAt)
@@ -37,8 +37,8 @@ export class MeetingController extends BaseController {
       const page = parseInt(req.query.page as string) || 0;
       const limit = parseInt(req.query.limit as string) || 20;
       const result = await this.service.listByProject(
-        req.params.projectId,
-        req.organizationId!,
+        req.params.projectId as string,
+        (req.organizationId as string),
         page,
         limit,
       );
@@ -51,8 +51,8 @@ export class MeetingController extends BaseController {
   getById = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getById(
-        req.params.meetingId,
-        req.organizationId!,
+        req.params.meetingId as string,
+        (req.organizationId as string),
       );
       return this.sendResponse(res, result, 'Meeting fetched');
     } catch (err) {
@@ -64,8 +64,8 @@ export class MeetingController extends BaseController {
   updateNotes = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateNotes(
-        req.params.meetingId,
-        req.organizationId!,
+        req.params.meetingId as string,
+        (req.organizationId as string),
         req.user!.id,
         req.body.notes,
       );
@@ -78,10 +78,10 @@ export class MeetingController extends BaseController {
   generateToken = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.generateToken({
-        meetingId: req.params.meetingId,
+        meetingId: req.params.meetingId as string,
         userId: req.user!.id,
         userName: req.user!.name || req.user!.email,
-        organizationId: req.organizationId!,
+        organizationId: (req.organizationId as string),
       });
       return this.sendResponse(res, result, 'Token generated');
     } catch (err) {
@@ -92,8 +92,8 @@ export class MeetingController extends BaseController {
   end = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.endMeeting(
-        req.params.meetingId,
-        req.organizationId!,
+        req.params.meetingId as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(res, result, 'Meeting ended');
@@ -106,8 +106,8 @@ export class MeetingController extends BaseController {
   cancel = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.cancelMeeting(
-        req.params.meetingId,
-        req.organizationId!,
+        req.params.meetingId as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(res, result, 'Meeting cancelled');
@@ -119,8 +119,8 @@ export class MeetingController extends BaseController {
   leave = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.leaveMeeting(
-        req.params.meetingId,
-        req.organizationId!,
+        req.params.meetingId as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(res, result, 'Left meeting');
@@ -132,8 +132,8 @@ export class MeetingController extends BaseController {
   startRecording = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.startRecording(
-        req.params.meetingId,
-        req.organizationId!,
+        req.params.meetingId as string,
+        (req.organizationId as string),
         req.user!.id,
       );
       return this.sendResponse(res, result, 'Recording started');
@@ -146,9 +146,9 @@ export class MeetingController extends BaseController {
   stopRecording = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.stopRecording(
-        req.params.meetingId,
-        req.organizationId!,
-        req.params.egressId,
+        req.params.meetingId as string,
+        (req.organizationId as string),
+        req.params.egressId as string,
       );
       return this.sendResponse(res, result, 'Recording stopped');
     } catch (err) {
