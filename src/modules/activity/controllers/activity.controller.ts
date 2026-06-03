@@ -78,11 +78,19 @@ export class ActivityController extends BaseController {
         ipAddress: ipAddress as string | undefined,
       });
 
-      return this.sendResponse(
-        res,
-        result,
-        'Audit logs retrieved successfully',
-      );
+      return res.status(200).json({
+        success: true,
+        statusCode: 200,
+        message: 'Audit logs retrieved successfully',
+        data: result.data,
+        meta: {
+          total: result.total,
+          page: result.page,
+          limit: result.limit,
+          totalPages: result.totalPages,
+        },
+        [FORMATTED_RESPONSE]: true,
+      });
     } catch (err) {
       return next(err);
     }
