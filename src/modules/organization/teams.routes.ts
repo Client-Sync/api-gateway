@@ -2,12 +2,12 @@ import { Router } from 'express';
 import { AuthMiddleware } from '../../common/middleware/auth.middleware.js';
 import { TeamsController } from './teams.controller.js';
 
-const teamsRouter = Router({ mergeParams: true });
+const teamsRouter = Router();
 const controller = new TeamsController();
 
 // List all teams in org
 teamsRouter.get(
-  '/',
+  '/:orgId/teams',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:read'),
@@ -16,7 +16,7 @@ teamsRouter.get(
 
 // Create a team
 teamsRouter.post(
-  '/',
+  '/:orgId/teams',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:manage'),
@@ -25,7 +25,7 @@ teamsRouter.post(
 
 // Get a single team (with members)
 teamsRouter.get(
-  '/:teamId',
+  '/:orgId/teams/:teamId',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:read'),
@@ -34,7 +34,7 @@ teamsRouter.get(
 
 // Update a team
 teamsRouter.patch(
-  '/:teamId',
+  '/:orgId/teams/:teamId',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:manage'),
@@ -43,7 +43,7 @@ teamsRouter.patch(
 
 // Delete a team
 teamsRouter.delete(
-  '/:teamId',
+  '/:orgId/teams/:teamId',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:manage'),
@@ -52,7 +52,7 @@ teamsRouter.delete(
 
 // Get team members
 teamsRouter.get(
-  '/:teamId/members',
+  '/:orgId/teams/:teamId/members',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:read'),
@@ -61,7 +61,7 @@ teamsRouter.get(
 
 // Add a member to a team
 teamsRouter.post(
-  '/:teamId/members',
+  '/:orgId/teams/:teamId/members',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:manage'),
@@ -70,7 +70,7 @@ teamsRouter.post(
 
 // Remove a member from a team
 teamsRouter.delete(
-  '/:teamId/members/:memberId',
+  '/:orgId/teams/:teamId/members/:memberId',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   AuthMiddleware.authorize('members:manage'),

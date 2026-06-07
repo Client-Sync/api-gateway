@@ -301,6 +301,112 @@ router.patch(
   controller.updatePolicy.bind(controller),
 );
 
+// API Key management
+router.get(
+  '/:id/api-keys',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:read'),
+  async (req, res, next) => {
+    try {
+      const { AppDataSource } = await import('../../../config/data-source.js');
+      const { ApiKey } = await import('../../auth/entities/api-key.entity.js');
+      const keys = await AppDataSource.getRepository(ApiKey).find({
+        where: { organizationId: req.params.id as string, isActive: true },
+        order: { createdAt: 'DESC' },
+      });
+      return res.json({
+        success: true,
+        data: keys.map((k) => ({
+          id: k.id,
+          name: k.name,
+          prefix: k.key.slice(0, 8),
+          createdAt: k.createdAt,
+          lastUsedAt: k.lastUsedAt ?? null,
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.post(
+  '/:id/api-keys',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:update'),
+  async (req, res, next) => {
+    try {
+      const { name } = req.body as { name?: string };
+      if (!name || typeof name !== 'string' || !name.trim()) {
+        return res
+          .status(400)
+          .json({ success: false, message: 'API key name is required' });
+      }
+      const crypto = await import('crypto');
+      const { AppDataSource } = await import('../../../config/data-source.js');
+      const { ApiKey } = await import('../../auth/entities/api-key.entity.js');
+      const rawKey = `csk_${crypto.randomBytes(24).toString('hex')}`;
+      const repo = AppDataSource.getRepository(ApiKey);
+      const apiKey = repo.create({
+        name: name.trim(),
+        key: rawKey,
+        organizationId: req.params.id as string,
+        createdBy: req.user!.id,
+        isActive: true,
+      });
+      await repo.save(apiKey);
+      return res.status(201).json({
+        success: true,
+        data: {
+          id: apiKey.id,
+          name: apiKey.name,
+          prefix: rawKey.slice(0, 8),
+          fullKey: rawKey,
+          createdAt: apiKey.createdAt,
+          lastUsedAt: null,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.delete(
+  '/:id/api-keys/:keyId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:update'),
+  async (req, res, next) => {
+    try {
+      const { AppDataSource } = await import('../../../config/data-source.js');
+      const { ApiKey } = await import('../../auth/entities/api-key.entity.js');
+      const result = await AppDataSource.getRepository(ApiKey).update(
+        {
+          id: req.params.keyId as string,
+          organizationId: req.params.id as string,
+          isActive: true,
+        },
+        { isActive: false },
+      );
+      if (!result.affected) {
+        return res
+          .status(404)
+          .json({ success: false, message: 'API key not found' });
+      }
+      return res.json({
+        success: true,
+        data: null,
+        message: 'API key revoked',
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 router.get(
   '/:id/usage/summary',
   AuthMiddleware.authenticate,
