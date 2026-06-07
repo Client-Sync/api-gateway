@@ -22,7 +22,7 @@ export class FileService extends BaseService {
     return this.repo.find({
       where,
       relations: {
-        uploader: true
+        uploader: true,
       } as any,
       order: { createdAt: 'DESC' },
     });
@@ -33,7 +33,7 @@ export class FileService extends BaseService {
     const project = await projectRepo.findOne({
       where: { id: projectId, organization: { slug } },
       relations: {
-        organization: true
+        organization: true,
       } as any,
     });
     if (!project) return [];
@@ -60,23 +60,28 @@ export class FileService extends BaseService {
         where: { organizationId: data.organizationId },
       });
       const planName =
-        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING' ? (sub as any).plan : 'FREE';
+        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING'
+          ? (sub as any).plan
+          : 'FREE';
 
-      const { Plan } = await import('../../organization/entities/plan.entity.js');
+      const { Plan } =
+        await import('../../organization/entities/plan.entity.js');
       const planRepo = AppDataSource.getRepository(Plan);
-      let planDetails = await planRepo.findOne({ where: { name: planName } });
-      if (!planDetails && planName === 'BASIC') {
-        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
-      }
+      const planDetails = await planRepo.findOne({ where: { name: planName } });
 
-      const policy = (sub as any)?.storagePolicyOverride || planDetails?.storagePolicy || 'BLOCK';
+      const policy =
+        (sub as any)?.storagePolicyOverride ||
+        planDetails?.storagePolicy ||
+        'BLOCK';
       const quotaMb = planDetails?.includedStorageMb ?? 1024;
 
       if (policy === 'BLOCK' && quotaMb < 512000) {
         const storageResult = await this.repo
           .createQueryBuilder('file')
           .select('SUM(file.size)', 'totalBytes')
-          .where('file.organizationId = :organizationId', { organizationId: data.organizationId })
+          .where('file.organizationId = :organizationId', {
+            organizationId: data.organizationId,
+          })
           .getRawOne();
         const currentBytes = parseInt(storageResult?.totalBytes || '0', 10);
         const limitBytes = quotaMb * 1024 * 1024;

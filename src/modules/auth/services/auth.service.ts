@@ -30,6 +30,7 @@ interface AuthResponse {
     email: string;
     isSuperAdmin: boolean;
     isEmailVerified: boolean;
+    avatarUrl?: string | null;
   };
   tokens?: TokenPair;
 }
@@ -118,6 +119,7 @@ export class AuthService extends BaseService {
           email: user.email,
           isSuperAdmin: user.isSuperAdmin,
           isEmailVerified: user.isEmailVerified,
+          avatarUrl: user.avatarUrl,
         },
       };
     }, 'AuthService.register');
@@ -163,6 +165,7 @@ export class AuthService extends BaseService {
           email: user.email,
           isSuperAdmin: user.isSuperAdmin,
           isEmailVerified: user.isEmailVerified,
+          avatarUrl: user.avatarUrl,
         },
         tokens,
       };
@@ -236,6 +239,7 @@ export class AuthService extends BaseService {
           email: user.email,
           isSuperAdmin: user.isSuperAdmin,
           isEmailVerified: true,
+          avatarUrl: user.avatarUrl,
         },
         tokens,
       };
@@ -382,6 +386,7 @@ export class AuthService extends BaseService {
         email: user.email,
         isSuperAdmin: user.isSuperAdmin,
         isEmailVerified: user.isEmailVerified,
+        avatarUrl: user.avatarUrl,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
       };

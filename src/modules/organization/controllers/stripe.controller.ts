@@ -34,7 +34,7 @@ export class StripeController extends BaseController {
       }
 
       const url = await this.service.createCheckoutSession(
-        (req.organizationId as string),
+        req.organizationId as string,
         plan,
         req.user!.email,
         req,
@@ -54,9 +54,32 @@ export class StripeController extends BaseController {
       }
       const result = await this.service.verifyCheckoutSession(
         sessionId,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Session verified');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  previewProration = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      const { plan, cadence } = req.query;
+      if (!plan || !cadence) {
+        return next(
+          new AppError('plan and cadence query params are required', 400),
+        );
+      }
+      const result = await this.service.previewProration(
+        req.organizationId as string,
+        plan as string,
+        cadence as string,
+      );
+      return this.sendResponse(res, result, 'Proration preview calculated');
     } catch (err) {
       return next(err);
     }
@@ -68,7 +91,9 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const url = await this.service.createPortalSession((req.organizationId as string));
+      const url = await this.service.createPortalSession(
+        req.organizationId as string,
+      );
       return this.sendResponse(res, { url }, 'Portal session created');
     } catch (err) {
       return next(err);
@@ -81,7 +106,9 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const url = await this.service.createConnectAccount((req.organizationId as string));
+      const url = await this.service.createConnectAccount(
+        req.organizationId as string,
+      );
       return this.sendResponse(res, { url }, 'Connect account session created');
     } catch (err) {
       return next(err);
@@ -110,7 +137,9 @@ export class StripeController extends BaseController {
     try {
       const { getCountryCode } =
         await import('../../../common/utils/geo.utils.js');
-      const result = await this.service.getSubscription((req.organizationId as string));
+      const result = await this.service.getSubscription(
+        req.organizationId as string,
+      );
       const detectedCountry = await getCountryCode(req);
 
       const data = result
@@ -128,7 +157,9 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const result = await this.service.getUpcomingInvoice((req.organizationId as string));
+      const result = await this.service.getUpcomingInvoice(
+        req.organizationId as string,
+      );
       return this.sendResponse(res, result, 'Upcoming invoice retrieved');
     } catch (err) {
       return next(err);
@@ -150,8 +181,27 @@ export class StripeController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const result = await this.service.getBillingHistory((req.organizationId as string));
+      const result = await this.service.getBillingHistory(
+        req.organizationId as string,
+      );
       return this.sendResponse(res, result, 'Billing history retrieved');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  cancelSubscription = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      await this.service.cancelSubscription(req.organizationId as string);
+      return this.sendResponse(
+        res,
+        null,
+        'Subscription scheduled for cancellation at period end',
+      );
     } catch (err) {
       return next(err);
     }

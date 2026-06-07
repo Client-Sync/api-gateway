@@ -24,7 +24,10 @@ export class UsageBillingService {
    * Report seat overage usage to Stripe.
    * Call this whenever a member is added/removed.
    */
-  async reportSeatUsage(organizationId: string, currentSeats: number): Promise<void> {
+  async reportSeatUsage(
+    organizationId: string,
+    currentSeats: number,
+  ): Promise<void> {
     try {
       const sub = await this.subRepo.findOne({ where: { organizationId } });
       if (!sub?.stripeSubscriptionId) return;
@@ -35,26 +38,38 @@ export class UsageBillingService {
       if (overageSeats === 0) return;
 
       // Find the metered subscription item
-      const stripeSub = await this.stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+      const stripeSub = await this.stripe.subscriptions.retrieve(
+        sub.stripeSubscriptionId,
+      );
       const meteredItem = (stripeSub as any).items?.data?.find(
         (item: any) => item.price?.recurring?.usage_type === 'metered',
       );
 
       if (!meteredItem) {
-        Logger.warn(`[UsageBilling] No metered subscription item found for org ${organizationId}`);
+        Logger.warn(
+          `[UsageBilling] No metered subscription item found for org ${organizationId}`,
+        );
         return;
       }
 
       // Report usage
-      await (this.stripe as any).subscriptionItems.createUsageRecord(meteredItem.id, {
-        quantity: overageSeats,
-        timestamp: Math.floor(Date.now() / 1000),
-        action: 'set', // Overwrite with current count
-      });
+      await (this.stripe as any).subscriptionItems.createUsageRecord(
+        meteredItem.id,
+        {
+          quantity: overageSeats,
+          timestamp: Math.floor(Date.now() / 1000),
+          action: 'set', // Overwrite with current count
+        },
+      );
 
-      Logger.info(`[UsageBilling] Reported ${overageSeats} overage seats for org ${organizationId}`);
+      Logger.info(
+        `[UsageBilling] Reported ${overageSeats} overage seats for org ${organizationId}`,
+      );
     } catch (err) {
-      Logger.error(`[UsageBilling] Failed to report seat usage for org ${organizationId}`, err);
+      Logger.error(
+        `[UsageBilling] Failed to report seat usage for org ${organizationId}`,
+        err,
+      );
     }
   }
 
@@ -62,7 +77,10 @@ export class UsageBillingService {
    * Report storage overage usage to Stripe.
    * Call this from the usage aggregation cron job.
    */
-  async reportStorageUsage(organizationId: string, totalStorageBytes: number): Promise<void> {
+  async reportStorageUsage(
+    organizationId: string,
+    totalStorageBytes: number,
+  ): Promise<void> {
     try {
       const sub = await this.subRepo.findOne({ where: { organizationId } });
       if (!sub?.stripeSubscriptionId) return;
@@ -70,11 +88,16 @@ export class UsageBillingService {
       const plan = await this.getPlanLimits(sub.plan);
       const totalStorageGb = totalStorageBytes / (1024 * 1024 * 1024);
       const includedStorageGb = plan.includedStorageMb / 1024;
-      const overageGb = Math.max(0, Math.ceil(totalStorageGb - includedStorageGb));
+      const overageGb = Math.max(
+        0,
+        Math.ceil(totalStorageGb - includedStorageGb),
+      );
 
       if (overageGb === 0) return;
 
-      const stripeSub = await this.stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+      const stripeSub = await this.stripe.subscriptions.retrieve(
+        sub.stripeSubscriptionId,
+      );
       const storageItem = (stripeSub as any).items?.data?.find(
         (item: any) =>
           item.price?.recurring?.usage_type === 'metered' &&
@@ -82,19 +105,29 @@ export class UsageBillingService {
       );
 
       if (!storageItem) {
-        Logger.warn(`[UsageBilling] No storage metered item found for org ${organizationId}`);
+        Logger.warn(
+          `[UsageBilling] No storage metered item found for org ${organizationId}`,
+        );
         return;
       }
 
-      await (this.stripe as any).subscriptionItems.createUsageRecord(storageItem.id, {
-        quantity: overageGb,
-        timestamp: Math.floor(Date.now() / 1000),
-        action: 'set',
-      });
+      await (this.stripe as any).subscriptionItems.createUsageRecord(
+        storageItem.id,
+        {
+          quantity: overageGb,
+          timestamp: Math.floor(Date.now() / 1000),
+          action: 'set',
+        },
+      );
 
-      Logger.info(`[UsageBilling] Reported ${overageGb}GB overage storage for org ${organizationId}`);
+      Logger.info(
+        `[UsageBilling] Reported ${overageGb}GB overage storage for org ${organizationId}`,
+      );
     } catch (err) {
-      Logger.error(`[UsageBilling] Failed to report storage usage for org ${organizationId}`, err);
+      Logger.error(
+        `[UsageBilling] Failed to report storage usage for org ${organizationId}`,
+        err,
+      );
     }
   }
 
@@ -109,21 +142,25 @@ export class UsageBillingService {
     const plan = await this.getPlanLimits(sub?.plan || 'FREE');
 
     // Get current seat count
-    const { OrganizationMember } = await import('../entities/organization-member.entity.js');
+    const { OrganizationMember } =
+      await import('../entities/organization-member.entity.js');
     const memberRepo = AppDataSource.getRepository(OrganizationMember);
     const currentSeats = await memberRepo.count({
-      where: { organizationId, deletedAt: undefined } as any,
+      where: { organizationId },
     });
 
     // Get current storage
-    const { ProjectFile } = await import('../../project/entities/project-file.entity.js');
+    const { ProjectFile } =
+      await import('../../project/entities/project-file.entity.js');
     const fileRepo = AppDataSource.getRepository(ProjectFile);
     const storageResult = await fileRepo
       .createQueryBuilder('file')
       .select('COALESCE(SUM(file.size), 0)', 'totalBytes')
       .where('file.organizationId = :organizationId', { organizationId })
       .getRawOne();
-    const currentStorageMb = Math.ceil((storageResult?.totalBytes || 0) / (1024 * 1024));
+    const currentStorageMb = Math.ceil(
+      (storageResult?.totalBytes || 0) / (1024 * 1024),
+    );
 
     return {
       seats: {
@@ -153,14 +190,19 @@ export class UsageBillingService {
           includedStorageMb: plan.includedStorageMb || 500,
         };
       }
-    } catch { /* fallthrough to defaults */ }
+    } catch {
+      /* fallthrough to defaults */
+    }
 
     // Defaults
-    const defaults: Record<string, { includedSeats: number; includedStorageMb: number }> = {
-      FREE: { includedSeats: 3, includedStorageMb: 500 },
-      BASIC: { includedSeats: 10, includedStorageMb: 5120 },
-      PRO: { includedSeats: 25, includedStorageMb: 25600 },
-      ENTERPRISE: { includedSeats: 999, includedStorageMb: 102400 },
+    const defaults: Record<
+      string,
+      { includedSeats: number; includedStorageMb: number }
+    > = {
+      FREE: { includedSeats: 3, includedStorageMb: 512 },
+      STARTER: { includedSeats: 10, includedStorageMb: 10240 },
+      PRO: { includedSeats: 999999, includedStorageMb: 51200 },
+      ENTERPRISE: { includedSeats: 999999, includedStorageMb: 512000 },
     };
     return defaults[planName] || defaults.FREE;
   }

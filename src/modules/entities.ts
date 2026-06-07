@@ -37,6 +37,14 @@ import { WorkflowStatus } from './project/entities/workflow-status.entity.js';
 import { DashboardWidget } from './project/entities/dashboard-widget.entity.js';
 import { SupportTicket } from './support/entities/support-ticket.entity.js';
 import { User } from './user/entities/user.entity.js';
+import { ProjectPermissionOverride } from './project/entities/project-permission-override.entity.js';
+import { NotificationPreference } from './activity/entities/notification-preference.entity.js';
+import { PushSubscription } from './activity/entities/push-subscription.entity.js';
+import { AutomationRun } from './project/entities/automation-run.entity.js';
+import { OrganizationPolicy } from './organization/entities/organization-policy.entity.js';
+import { ScimToken } from './organization/entities/scim-token.entity.js';
+import { InviteLink } from './organization/entities/invite-link.entity.js';
+import { Webhook } from './organization/entities/webhook.entity.js';
 
 export const entities = [
   ActivityLog,
@@ -78,5 +86,11 @@ export const entities = [
   DashboardWidget,
   SupportTicket,
   User,
+  ProjectPermissionOverride,
+  NotificationPreference,
+  AutomationRun,
+  OrganizationPolicy,
+  ScimToken,
+  InviteLink,
+  Webhook,
 ];
-

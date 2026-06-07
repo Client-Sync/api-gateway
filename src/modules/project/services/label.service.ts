@@ -2,6 +2,7 @@ import { AppDataSource } from '../../../config/data-source.js';
 import { Label } from '../entities/label.entity.js';
 import { TaskLabel } from '../entities/task-label.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
+import { IsNull } from 'typeorm';
 
 export class LabelService extends BaseService {
   private labelRepo = AppDataSource.getRepository(Label);
@@ -11,7 +12,7 @@ export class LabelService extends BaseService {
     return this.labelRepo.find({
       where: [
         { projectId, organizationId },
-        { projectId: undefined, organizationId },
+        { projectId: IsNull(), organizationId },
       ],
       order: { name: 'ASC' },
     });
@@ -59,7 +60,7 @@ export class LabelService extends BaseService {
     const taskLabels = await this.taskLabelRepo.find({
       where: { taskId },
       relations: {
-        label: true
+        label: true,
       } as any,
     });
     // Filter by org

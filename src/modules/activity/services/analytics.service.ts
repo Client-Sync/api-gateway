@@ -15,6 +15,9 @@ import { BILLING_CONFIG } from '../../../config/billing.config.js';
 import { BaseService } from '../../../common/base/base.service.js';
 import { LessThan, MoreThanOrEqual, IsNull, Not } from 'typeorm';
 
+const STATS_CACHE_TTL = 30; // seconds — short enough to feel live, long enough to absorb storms
+const STATS_CACHE_PREFIX = 'dashboard-stats:';
+
 export class AnalyticsService extends BaseService {
   private projectRepo = AppDataSource.getRepository(Project);
   private memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -23,7 +26,40 @@ export class AnalyticsService extends BaseService {
   private meetingRepo = AppDataSource.getRepository(Meeting);
   private subRepo = AppDataSource.getRepository(Subscription);
 
-  async getDashboardStats(organizationId: string, userId?: string) {
+  /** Invalidate the cached stats for an org (call on any mutating activity event) */
+  static async invalidateCache(organizationId: string): Promise<void> {
+    try {
+      const { redis } = await import('../../../config/redis.js');
+      // Use a pattern delete — org stats are keyed by org+user
+      const keys = await redis.keys(`${STATS_CACHE_PREFIX}${organizationId}:*`);
+      if (keys.length > 0) await redis.del(...keys);
+    } catch {
+      // Non-critical — continue without cache
+    }
+  }
+
+  async getDashboardStats(
+    organizationId: string,
+    userId?: string,
+    startDate?: Date,
+    endDate?: Date,
+  ) {
+    // Date-filtered requests bypass cache (too many cache key combinations)
+    const hasDateFilter = !!(startDate || endDate);
+
+    if (!hasDateFilter) {
+      try {
+        const { redis } = await import('../../../config/redis.js');
+        const cacheKey = `${STATS_CACHE_PREFIX}${organizationId}:${userId ?? 'anon'}`;
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          this.logger.debug(`[AnalyticsService] Cache hit: ${cacheKey}`);
+          return JSON.parse(cached);
+        }
+      } catch {
+        // fall through to DB
+      }
+    }
     const now = new Date();
 
     // 1. Fetch core stats counts in parallel
@@ -44,6 +80,8 @@ export class AnalyticsService extends BaseService {
           organizationId,
           status: Not(TaskStatus.DONE),
           isArchived: false,
+          ...(startDate && { createdAt: MoreThanOrEqual(startDate) }),
+          ...(endDate && { createdAt: LessThan(endDate) }),
         },
       }),
       this.taskRepo.count({
@@ -51,6 +89,8 @@ export class AnalyticsService extends BaseService {
           organizationId,
           status: TaskStatus.DONE,
           isArchived: false,
+          ...(startDate && { updatedAt: MoreThanOrEqual(startDate) }),
+          ...(endDate && { updatedAt: LessThan(endDate) }),
         },
       }),
       this.meetingRepo.count({
@@ -64,7 +104,7 @@ export class AnalyticsService extends BaseService {
         order: { createdAt: 'DESC' },
         take: 8,
         relations: {
-          user: true
+          user: true,
         } as any,
       }),
       this.subRepo.findOne({ where: { organizationId } }),
@@ -97,7 +137,7 @@ export class AnalyticsService extends BaseService {
           order: { dueDate: 'ASC' },
           take: 5,
           relations: {
-            project: true
+            project: true,
           } as any,
         }),
         this.taskRepo.find({
@@ -111,7 +151,7 @@ export class AnalyticsService extends BaseService {
           order: { dueDate: 'DESC' },
           take: 5,
           relations: {
-            project: true
+            project: true,
           } as any,
         }),
         this.taskRepo.find({
@@ -124,7 +164,7 @@ export class AnalyticsService extends BaseService {
           order: { priority: 'DESC', createdAt: 'DESC' },
           take: 5,
           relations: {
-            project: true
+            project: true,
           } as any,
         }),
       ]);
@@ -141,8 +181,8 @@ export class AnalyticsService extends BaseService {
       order: { scheduledAt: 'ASC' },
       take: 5,
       relations: {
-            project: true
-          } as any,
+        project: true,
+      } as any,
     });
 
     // 4. Fetch Active & Recently Active Members
@@ -151,8 +191,8 @@ export class AnalyticsService extends BaseService {
       relations: {
         user: true,
         roles: {
-          role: true
-        }
+          role: true,
+        },
       } as any,
       order: { updatedAt: 'DESC' },
       take: 10,
@@ -228,7 +268,7 @@ export class AnalyticsService extends BaseService {
       );
     }
 
-    return {
+    const result = {
       projectCount,
       memberCount,
       activeTasksCount,
@@ -242,5 +282,18 @@ export class AnalyticsService extends BaseService {
       subscription: subscriptionOverview,
       insights,
     };
+
+    // Only cache un-filtered results
+    if (!hasDateFilter) {
+      try {
+        const { redis } = await import('../../../config/redis.js');
+        const cacheKey = `${STATS_CACHE_PREFIX}${organizationId}:${userId ?? 'anon'}`;
+        await redis.setex(cacheKey, STATS_CACHE_TTL, JSON.stringify(result));
+      } catch {
+        // Non-critical
+      }
+    }
+
+    return result;
   }
 }

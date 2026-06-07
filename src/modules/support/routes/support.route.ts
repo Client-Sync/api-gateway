@@ -21,7 +21,7 @@ router.post(
   '/',
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrg,
-  AuthMiddleware.requireRole('OWNER'),
+  AuthMiddleware.requireRole('Owner'),
   controller.create,
 );
 

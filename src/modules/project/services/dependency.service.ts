@@ -4,6 +4,7 @@ import {
   DependencyType,
 } from '../entities/task-dependency.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
+// AppDataSource is used directly for the recursive CTE query
 
 export class DependencyService extends BaseService {
   private repo = AppDataSource.getRepository(TaskDependency);
@@ -14,8 +15,8 @@ export class DependencyService extends BaseService {
         where: { taskId, organizationId },
         relations: {
           dependsOnTask: {
-            assignee: true
-          }
+            assignee: true,
+          },
         } as any,
       });
     }, 'DependencyService.listByTask');
@@ -120,40 +121,46 @@ export class DependencyService extends BaseService {
     }, 'DependencyService.delete');
   }
 
+  /**
+   * Uses a single recursive CTE to walk the full dependency graph in one round-trip.
+   * Returns true if adding (taskId → dependsOnTaskId) would form a cycle.
+   */
   private async checkForCycle(
     taskId: string,
     dependsOnTaskId: string,
     type: string,
     organizationId: string,
   ): Promise<boolean> {
-    const visited = new Set<string>();
+    // Determine which direction to walk: if we're adding A BLOCKS B,
+    // a cycle exists if B already (directly or transitively) BLOCKS A.
+    const startNode = type === DependencyType.BLOCKS ? dependsOnTaskId : taskId;
+    const targetNode =
+      type === DependencyType.BLOCKS ? taskId : dependsOnTaskId;
 
-    const dfs = async (
-      currentTaskId: string,
-      targetTaskId: string,
-    ): Promise<boolean> => {
-      if (currentTaskId === targetTaskId) return true;
-      if (visited.has(currentTaskId)) return false;
-      visited.add(currentTaskId);
+    const result = await AppDataSource.query(
+      `
+      WITH RECURSIVE reachable AS (
+        SELECT depends_on_task_id AS next_id
+        FROM task_dependencies
+        WHERE task_id = $1
+          AND type = $2
+          AND organization_id = $3
+          AND deleted_at IS NULL
 
-      // Find what this current task blocks or depends on
-      const currentDeps = await this.repo.find({
-        where: { taskId: currentTaskId, type, organizationId },
-      });
+        UNION
 
-      for (const dep of currentDeps) {
-        const pathExists = await dfs(dep.dependsOnTaskId, targetTaskId);
-        if (pathExists) return true;
-      }
-      return false;
-    };
+        SELECT td.depends_on_task_id
+        FROM task_dependencies td
+        INNER JOIN reachable r ON td.task_id = r.next_id
+        WHERE td.type = $2
+          AND td.organization_id = $3
+          AND td.deleted_at IS NULL
+      )
+      SELECT 1 FROM reachable WHERE next_id = $4 LIMIT 1
+      `,
+      [startNode, type, organizationId, targetNode],
+    );
 
-    // If active is BLOCKS: does dependsOnTaskId eventually block taskId? (path from dependsOnTaskId to taskId)
-    // If active is IS_BLOCKED_BY: does taskId eventually block dependsOnTaskId? (path from taskId to dependsOnTaskId)
-    if (type === DependencyType.BLOCKS) {
-      return dfs(dependsOnTaskId, taskId);
-    } else {
-      return dfs(taskId, dependsOnTaskId);
-    }
+    return result.length > 0;
   }
 }

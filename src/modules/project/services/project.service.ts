@@ -92,7 +92,8 @@ export class ProjectService extends BaseService {
   ) =>
     this.safeExecute(async () => {
       const { AppDataSource } = await import('../../../config/data-source.js');
-      const { Plan } = await import('../../organization/entities/plan.entity.js');
+      const { Plan } =
+        await import('../../organization/entities/plan.entity.js');
 
       const sub = await AppDataSource.getRepository('subscriptions').findOne({
         where: { organizationId: data.organizationId },
@@ -103,10 +104,7 @@ export class ProjectService extends BaseService {
           : 'FREE';
 
       const planRepo = AppDataSource.getRepository(Plan);
-      let planDetails = await planRepo.findOne({ where: { name: planName } });
-      if (!planDetails && planName === 'BASIC') {
-        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
-      }
+      const planDetails = await planRepo.findOne({ where: { name: planName } });
 
       const limit = planDetails?.includedProjects ?? 3;
 
@@ -133,8 +131,12 @@ export class ProjectService extends BaseService {
       );
 
       // Seed default workflow statuses for the new project
-      const { WorkflowStatusService } = await import('./workflow-status.service.js');
-      await new WorkflowStatusService().seedDefaults(project.id, data.organizationId);
+      const { WorkflowStatusService } =
+        await import('./workflow-status.service.js');
+      await new WorkflowStatusService().seedDefaults(
+        project.id,
+        data.organizationId,
+      );
 
       await this.activityService.log({
         organizationId: data.organizationId,
@@ -208,7 +210,7 @@ export class ProjectService extends BaseService {
     this.safeExecute(async () => {
       const project = await this.projectRepo.update(id, organizationId, {
         isArchived: false,
-        archivedAt: undefined,
+        archivedAt: null as unknown as undefined,
       });
       if (!project) {
         throw new AppError('Project not found', 404);

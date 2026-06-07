@@ -11,110 +11,136 @@ const stripe = new Stripe(
 );
 
 async function main() {
-  console.log('🚀 Creating products and prices for Basic and Pro plans in Stripe...');
+  console.log(
+    '🚀 Creating products and prices for Starter, Pro, Enterprise plans...',
+  );
 
-  // 1. Create Basic Product
-  const basicProduct = await stripe.products.create({
-    name: 'ClientSync Basic',
+  const starterProduct = await stripe.products.create({
+    name: 'ClientSync Starter',
     description: 'Perfect for small teams and growing projects',
   });
 
-  // 2. Create Pro Product
   const proProduct = await stripe.products.create({
     name: 'ClientSync Pro',
-    description: 'Full infrastructure access and enterprise scaling tools',
+    description: 'Full feature access for scaling teams',
   });
 
-  // 3. Create Prices for Basic Plan
-  const basicGlobalMonthly = await stripe.prices.create({
-    unit_amount: 199, // $1.99
+  const enterpriseProduct = await stripe.products.create({
+    name: 'ClientSync Enterprise',
+    description: 'Unlimited everything with SSO and priority support',
+  });
+
+  const starterGlobalMonthly = await stripe.prices.create({
+    unit_amount: 500,
     currency: 'usd',
     recurring: { interval: 'month' },
-    product: basicProduct.id,
+    product: starterProduct.id,
   });
-
-  const basicGlobalYearly = await stripe.prices.create({
-    unit_amount: 1999, // $19.99
+  const starterGlobalYearly = await stripe.prices.create({
+    unit_amount: 4800,
     currency: 'usd',
     recurring: { interval: 'year' },
-    product: basicProduct.id,
+    product: starterProduct.id,
   });
 
-  const basicBdMonthly = await stripe.prices.create({
-    unit_amount: 100, // $1.00
-    currency: 'usd',
-    recurring: { interval: 'month' },
-    product: basicProduct.id,
-  });
-
-  const basicBdYearly = await stripe.prices.create({
-    unit_amount: 1000, // $10.00
-    currency: 'usd',
-    recurring: { interval: 'year' },
-    product: basicProduct.id,
-  });
-
-  // 4. Create Prices for Pro Plan
   const proGlobalMonthly = await stripe.prices.create({
-    unit_amount: 499, // $4.99
+    unit_amount: 1000,
     currency: 'usd',
     recurring: { interval: 'month' },
     product: proProduct.id,
   });
-
   const proGlobalYearly = await stripe.prices.create({
-    unit_amount: 4999, // $49.99
+    unit_amount: 9600,
     currency: 'usd',
     recurring: { interval: 'year' },
     product: proProduct.id,
+  });
+
+  const enterpriseGlobalMonthly = await stripe.prices.create({
+    unit_amount: 2500,
+    currency: 'usd',
+    recurring: { interval: 'month' },
+    product: enterpriseProduct.id,
+  });
+  const enterpriseGlobalYearly = await stripe.prices.create({
+    unit_amount: 24000,
+    currency: 'usd',
+    recurring: { interval: 'year' },
+    product: enterpriseProduct.id,
+  });
+
+  const starterBdMonthly = await stripe.prices.create({
+    unit_amount: 100,
+    currency: 'usd',
+    recurring: { interval: 'month' },
+    product: starterProduct.id,
+  });
+  const starterBdYearly = await stripe.prices.create({
+    unit_amount: 1000,
+    currency: 'usd',
+    recurring: { interval: 'year' },
+    product: starterProduct.id,
   });
 
   const proBdMonthly = await stripe.prices.create({
-    unit_amount: 250, // $2.50
+    unit_amount: 200,
     currency: 'usd',
     recurring: { interval: 'month' },
     product: proProduct.id,
   });
-
   const proBdYearly = await stripe.prices.create({
-    unit_amount: 2500, // $25.00
+    unit_amount: 2000,
     currency: 'usd',
     recurring: { interval: 'year' },
     product: proProduct.id,
+  });
+
+  const enterpriseBdMonthly = await stripe.prices.create({
+    unit_amount: 500,
+    currency: 'usd',
+    recurring: { interval: 'month' },
+    product: enterpriseProduct.id,
+  });
+  const enterpriseBdYearly = await stripe.prices.create({
+    unit_amount: 5000,
+    currency: 'usd',
+    recurring: { interval: 'year' },
+    product: enterpriseProduct.id,
   });
 
   console.log('✅ Prices created successfully in Stripe sandbox!');
 
   const priceMapping = {
-    STRIPE_BASIC_MONTHLY_PRICE_ID: basicGlobalMonthly.id,
-    STRIPE_BASIC_YEARLY_PRICE_ID: basicGlobalYearly.id,
+    STRIPE_STARTER_MONTHLY_PRICE_ID: starterGlobalMonthly.id,
+    STRIPE_STARTER_YEARLY_PRICE_ID: starterGlobalYearly.id,
     STRIPE_PRO_MONTHLY_PRICE_ID: proGlobalMonthly.id,
     STRIPE_PRO_YEARLY_PRICE_ID: proGlobalYearly.id,
+    STRIPE_ENTERPRISE_MONTHLY_PRICE_ID: enterpriseGlobalMonthly.id,
+    STRIPE_ENTERPRISE_YEARLY_PRICE_ID: enterpriseGlobalYearly.id,
 
-    STRIPE_BD_BASIC_MONTHLY_PRICE_ID: basicBdMonthly.id,
-    STRIPE_BD_BASIC_YEARLY_PRICE_ID: basicBdYearly.id,
+    STRIPE_BD_STARTER_MONTHLY_PRICE_ID: starterBdMonthly.id,
+    STRIPE_BD_STARTER_YEARLY_PRICE_ID: starterBdYearly.id,
     STRIPE_BD_PRO_MONTHLY_PRICE_ID: proBdMonthly.id,
     STRIPE_BD_PRO_YEARLY_PRICE_ID: proBdYearly.id,
+    STRIPE_BD_ENTERPRISE_MONTHLY_PRICE_ID: enterpriseBdMonthly.id,
+    STRIPE_BD_ENTERPRISE_YEARLY_PRICE_ID: enterpriseBdYearly.id,
 
-    // Legacy (mapped to PRO)
     STRIPE_GLOBAL_MONTHLY_PRICE_ID: proGlobalMonthly.id,
     STRIPE_GLOBAL_YEARLY_PRICE_ID: proGlobalYearly.id,
     STRIPE_BD_MONTHLY_PRICE_ID: proBdMonthly.id,
     STRIPE_BD_YEARLY_PRICE_ID: proBdYearly.id,
   };
 
-  // Helper to update env files
   function updateEnvFile(envPath) {
     if (!fs.existsSync(envPath)) {
       console.warn(`⚠️ Env file not found at: ${envPath}`);
       return;
     }
-    
+
     let content = fs.readFileSync(envPath, 'utf8');
     const lines = content.split('\n');
 
     for (const [key, value] of Object.entries(priceMapping)) {
-      const regex = new RegExp(`^${key}=.*`);
       let found = false;
       for (let i = 0; i < lines.length; i++) {
         if (lines[i].trim().startsWith(`${key}=`)) {
@@ -129,18 +155,25 @@ async function main() {
     }
 
     fs.writeFileSync(envPath, lines.join('\n'), 'utf8');
-    console.log(`✅ Updated env file: ${path.relative(path.join(__dirname, '..'), envPath)}`);
+    console.log(
+      `✅ Updated env file: ${path.relative(path.join(__dirname, '..'), envPath)}`,
+    );
   }
 
-  // Update backend env
-  const backendEnvPath = path.join(__dirname, 'express-typescript-typeorm-postgres-app', '.env');
+  const backendEnvPath = path.join(__dirname, '.env');
   updateEnvFile(backendEnvPath);
 
-  // Update root env
-  const rootEnvPath = path.join(__dirname, '.env');
+  const rootEnvPath = path.join(__dirname, '..', '.env');
   updateEnvFile(rootEnvPath);
 
   console.log('🎉 Stripe subscription setup completed successfully!');
+  console.log('\nPrice summary:');
+  console.log(
+    '  Global  — Starter: $5/mo $48/yr | Pro: $10/mo $96/yr | Enterprise: $25/mo $240/yr',
+  );
+  console.log(
+    '  BD      — Starter: $1/mo $10/yr | Pro: $2/mo  $20/yr | Enterprise: $5/mo  $50/yr',
+  );
 }
 
 main().catch(console.error);

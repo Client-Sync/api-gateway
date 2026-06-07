@@ -12,7 +12,7 @@ export class SavedViewController extends BaseController {
       const result = await this.service.listByProject(
         req.params.projectId as string,
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(
         res,
@@ -29,7 +29,7 @@ export class SavedViewController extends BaseController {
       const result = await this.service.create(
         req.params.projectId as string,
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
         req.body,
       );
       return this.sendResponse(
@@ -47,9 +47,8 @@ export class SavedViewController extends BaseController {
     try {
       const result = await this.service.delete(
         req.params.id as string,
-        req.params.projectId as string,
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Saved view deleted successfully');
     } catch (err) {

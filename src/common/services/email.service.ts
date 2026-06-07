@@ -327,16 +327,18 @@ export class EmailService {
     amountPaid: number,
     currency: string,
     invoiceUrl?: string | null,
+    bdtEquivalent?: number | null,
   ) {
     const formatted = new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: currency.toUpperCase(),
     }).format(amountPaid);
+    const bdtNote = bdtEquivalent ? ` (≈ ৳${Math.round(bdtEquivalent)})` : '';
     return this.sendBillingNotification(
       email,
-      `Payment Receipt — ${formatted}`,
+      `Payment Receipt — ${formatted}${bdtNote}`,
       'Payment Successful',
-      `We successfully processed your subscription payment of ${formatted}. Thank you for being a ClientSync PRO member!`,
+      `We successfully processed your subscription payment of ${formatted}${bdtNote}. Thank you for being a ClientSync member!`,
       invoiceUrl ? 'View Invoice' : undefined,
       invoiceUrl ?? undefined,
     );
@@ -363,5 +365,61 @@ export class EmailService {
       'Upgrade Now',
       `${env.frontendUrl}/dashboard/billing`,
     );
+  }
+
+  async sendWeeklyReport(
+    email: string,
+    recipientName: string,
+    orgName: string,
+    stats: {
+      tasks_created: number;
+      tasks_completed: number;
+      active_users: number;
+    },
+  ) {
+    try {
+      const subject = `${orgName} — Weekly Summary`;
+      const html = `
+        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:32px;background:#0b0d12;color:#f5f5f7;border-radius:12px;">
+          <h2 style="margin:0 0 8px;font-size:20px;">Weekly Workspace Summary</h2>
+          <p style="margin:0 0 24px;color:#888;font-size:14px;">Hi ${recipientName}, here's what happened in <strong>${orgName}</strong> last week.</p>
+
+          <div style="display:flex;gap:16px;margin-bottom:24px;">
+            <div style="flex:1;background:#161922;border-radius:8px;padding:20px;text-align:center;">
+              <div style="font-size:32px;font-weight:900;color:#6366f1;">${stats.tasks_created ?? 0}</div>
+              <div style="font-size:12px;color:#888;margin-top:4px;">Tasks Created</div>
+            </div>
+            <div style="flex:1;background:#161922;border-radius:8px;padding:20px;text-align:center;">
+              <div style="font-size:32px;font-weight:900;color:#10b981;">${stats.tasks_completed ?? 0}</div>
+              <div style="font-size:12px;color:#888;margin-top:4px;">Tasks Completed</div>
+            </div>
+            <div style="flex:1;background:#161922;border-radius:8px;padding:20px;text-align:center;">
+              <div style="font-size:32px;font-weight:900;color:#f59e0b;">${stats.active_users ?? 0}</div>
+              <div style="font-size:12px;color:#888;margin-top:4px;">Active Members</div>
+            </div>
+          </div>
+
+          <a href="${env.frontendUrl}/dashboard"
+             style="display:block;background:#6366f1;color:#fff;text-align:center;padding:14px;border-radius:8px;font-weight:700;text-decoration:none;font-size:14px;">
+            View Dashboard
+          </a>
+
+          <p style="margin:24px 0 0;font-size:11px;color:#555;text-align:center;">
+            ClientSync · <a href="${env.frontendUrl}/dashboard/settings" style="color:#555;">Unsubscribe from digests</a>
+          </p>
+        </div>
+      `;
+
+      await this.transporter.sendMail({
+        from: env.smtp.from || '"ClientSync" <noreply@clientsync.app>',
+        to: email,
+        subject,
+        html,
+      });
+
+      this.logger.info(`Weekly report sent to ${email}`);
+    } catch (error) {
+      this.logger.error(`Failed to send weekly report to ${email}`, error);
+    }
   }
 }

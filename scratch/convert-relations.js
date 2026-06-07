@@ -27,7 +27,7 @@ function convertArrayToObject(arr) {
   for (const item of arr) {
     const cleanItem = item.trim().replace(/['"]/g, '');
     if (!cleanItem) continue;
-    
+
     const parts = cleanItem.split('.');
     let current = result;
     for (let i = 0; i < parts.length; i++) {
@@ -62,30 +62,29 @@ function formatObject(obj, depth = 8) {
 
 function processFile(filePath) {
   const content = fs.readFileSync(filePath, 'utf-8');
-  
-  // Find relations: [ ... ]
-  // We match relations: followed by [ then anything until ] followed by optional "as any"
+
   const regex = /relations:\s*\[([\s\S]*?)\](\s*as\s+any)?/g;
-  
+
   let modified = false;
   const newContent = content.replace(regex, (match, arrayContent, asAny) => {
-    // Check if the content inside looks like string literals
-    // e.g., 'user', 'replyTo.user' etc.
-    const items = arrayContent.split(',').map(item => item.trim()).filter(Boolean);
-    
-    // Check if all items are quoted strings
-    const allQuoted = items.every(item => {
-      return (item.startsWith("'") && item.endsWith("'")) || (item.startsWith('"') && item.endsWith('"'));
+    const items = arrayContent
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const allQuoted = items.every((item) => {
+      return (
+        (item.startsWith("'") && item.endsWith("'")) ||
+        (item.startsWith('"') && item.endsWith('"'))
+      );
     });
-    
+
     if (!allQuoted || items.length === 0) {
-      // Bypassing if it contains variables or function calls inside relations
       return match;
     }
-    
+
     const obj = convertArrayToObject(items);
-    
-    // Find the indentation of the line containing "relations:"
+
     const matchIndex = content.indexOf(match);
     let lineIndent = 6;
     if (matchIndex !== -1) {
@@ -97,13 +96,13 @@ function processFile(filePath) {
         lineIndent = indentMatch[1].length;
       }
     }
-    
+
     const formatted = formatObject(obj, lineIndent);
     modified = true;
-    
+
     return `relations: ${formatted}${asAny || ''}`;
   });
-  
+
   if (modified) {
     fs.writeFileSync(filePath, newContent, 'utf-8');
     console.log(`✅ Processed: ${path.relative(SRC_DIR, filePath)}`);

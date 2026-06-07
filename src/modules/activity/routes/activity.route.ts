@@ -44,4 +44,15 @@ router.post(
   controller.verifyIntegrity,
 );
 
+// GET /organizations/:id/audit-logs/export?format=csv&startDate=&endDate=&action=&resourceType=
+router.get(
+  '/:id/audit-logs/export',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.requireFeature('audit-logs'),
+  AuthMiddleware.authorize('organizations:manage'),
+  controller.exportAuditLogs,
+);
+
 export default router;

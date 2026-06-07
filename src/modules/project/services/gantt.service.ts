@@ -1,6 +1,9 @@
+import { In } from 'typeorm';
 import { AppDataSource } from '../../../config/data-source.js';
 import { Task } from '../entities/task.entity.js';
 import { Logger } from '../../../common/logger/logger.js';
+import { User } from '../../user/entities/user.entity.js';
+import { TaskDependency } from '../entities/task-dependency.entity.js';
 
 interface GanttTask {
   id: string;
@@ -23,32 +26,74 @@ export class GanttService {
   /**
    * Get all tasks for a project formatted for Gantt chart rendering.
    */
-  async getGanttData(projectId: string, organizationId: string): Promise<GanttTask[]> {
+  async getGanttData(
+    projectId: string,
+    organizationId: string,
+  ): Promise<GanttTask[]> {
     const tasks = await this.taskRepo.find({
       where: { projectId, organizationId } as any,
-      relations: {
-        assignees: {
-          user: true
-        },
-        dependencies: true
-      } as any,
       order: { sortOrder: 'ASC', createdAt: 'ASC' },
     });
 
-    return tasks.map((task) => ({
-      id: task.id,
-      name: task.name,
-      status: task.status,
-      priority: task.priority,
-      startDate: (task as any).startDate?.toISOString() || task.createdAt?.toISOString() || null,
-      dueDate: (task as any).dueDate?.toISOString() || null,
-      completedAt: (task as any).completedAt?.toISOString() || null,
-      assignees: ((task as any).assignees || []).map((a: any) => a.user?.name || a.userId),
-      dependencies: ((task as any).dependencies || []).map((d: any) => d.dependsOnTaskId || d.id),
-      sprintId: (task as any).sprintId || null,
-      progress: this.calculateProgress(task),
-      parentId: (task as any).parentId || null,
-    }));
+    // Fetch all assignees for all tasks
+    const allAssigneeIds = Array.from(
+      new Set(tasks.flatMap((t) => t.assigneeIds || []).filter((id) => !!id)),
+    );
+
+    let usersMap: Record<string, User> = {};
+    if (allAssigneeIds.length > 0) {
+      const userRepo = AppDataSource.getRepository(User);
+      const users = await userRepo.find({
+        where: { id: In(allAssigneeIds) },
+        select: ['id', 'name'] as any,
+      });
+      usersMap = users.reduce(
+        (acc, user) => {
+          acc[user.id] = user;
+          return acc;
+        },
+        {} as Record<string, User>,
+      );
+    }
+
+    // Fetch all task dependencies in this organization
+    const dependencyRepo = AppDataSource.getRepository(TaskDependency);
+    const allDependencies = await dependencyRepo.find({
+      where: { organizationId },
+    });
+
+    const dependenciesByTaskId = new Map<string, string[]>();
+    for (const dep of allDependencies) {
+      if (!dependenciesByTaskId.has(dep.taskId)) {
+        dependenciesByTaskId.set(dep.taskId, []);
+      }
+      dependenciesByTaskId.get(dep.taskId)!.push(dep.dependsOnTaskId);
+    }
+
+    return tasks.map((task) => {
+      const taskAssigneeIds = task.assigneeIds || [];
+      const assigneeNames = taskAssigneeIds
+        .map((id) => usersMap[id]?.name)
+        .filter((name): name is string => !!name);
+
+      return {
+        id: task.id,
+        name: task.name,
+        status: task.status,
+        priority: task.priority,
+        startDate:
+          task.startDate?.toISOString() ||
+          task.createdAt?.toISOString() ||
+          null,
+        dueDate: task.dueDate?.toISOString() || null,
+        completedAt: (task as any).completedAt?.toISOString() || null,
+        assignees: assigneeNames,
+        dependencies: dependenciesByTaskId.get(task.id) || [],
+        sprintId: task.sprintId || null,
+        progress: this.calculateProgress(task),
+        parentId: task.parentTaskId || null,
+      };
+    });
   }
 
   /**
@@ -72,7 +117,10 @@ export class GanttService {
   /**
    * Get critical path — tasks with dependencies that form the longest chain.
    */
-  async getCriticalPath(projectId: string, organizationId: string): Promise<string[]> {
+  async getCriticalPath(
+    projectId: string,
+    organizationId: string,
+  ): Promise<string[]> {
     const ganttData = await this.getGanttData(projectId, organizationId);
 
     // Build adjacency list
@@ -141,7 +189,12 @@ export class GanttService {
     const status = task.status as string;
     if (status === 'DONE' || status === 'CANCELLED') return 100;
     if (status === 'TODO' || status === 'BACKLOG') return 0;
-    if (status === 'IN_REVIEW' || status === 'REVIEW' || status === 'AWAITING_APPROVAL') return 75;
+    if (
+      status === 'IN_REVIEW' ||
+      status === 'REVIEW' ||
+      status === 'AWAITING_APPROVAL'
+    )
+      return 75;
     if (status === 'IN_PROGRESS') return 50;
     return 25;
   }

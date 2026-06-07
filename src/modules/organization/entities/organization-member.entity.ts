@@ -17,6 +17,11 @@ export enum MemberStatus {
   SUSPENDED = 'SUSPENDED',
 }
 
+export enum MemberType {
+  MEMBER = 'MEMBER',
+  GUEST = 'GUEST',
+}
+
 @Entity('organization_members')
 @Unique(['userId', 'organizationId'])
 export class OrganizationMember extends BaseEntity {
@@ -40,6 +45,23 @@ export class OrganizationMember extends BaseEntity {
     default: MemberStatus.ACTIVE,
   })
   status!: MemberStatus;
+
+  @Column({
+    name: 'member_type',
+    type: 'varchar',
+    length: 20,
+    default: MemberType.MEMBER,
+  })
+  memberType!: MemberType;
+
+  @Column({
+    name: 'guest_project_ids',
+    type: 'text',
+    array: true,
+    nullable: true,
+    default: null,
+  })
+  guestProjectIds!: string[] | null;
 
   @OneToMany('UserRole', (userRole: UserRole) => userRole.member)
   roles!: UserRole[];

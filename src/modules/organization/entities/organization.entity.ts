@@ -39,7 +39,12 @@ export class Organization extends BaseEntity {
   })
   stripeConnectStatus!: string;
 
-  @Column({ name: 'company_email', type: 'varchar', length: 255, nullable: true })
+  @Column({
+    name: 'company_email',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
   companyEmail?: string;
 
   @Column({ name: 'website_url', type: 'varchar', length: 255, nullable: true })
@@ -50,6 +55,12 @@ export class Organization extends BaseEntity {
 
   @Column({ name: 'tax_id', type: 'varchar', length: 100, nullable: true })
   taxId?: string;
+
+  @Column({ type: 'varchar', length: 50, default: 'UTC' })
+  timezone!: string;
+
+  @Column({ type: 'varchar', length: 3, default: 'USD' })
+  currency!: string;
 
   @OneToOne('Subscription', 'organization')
   subscription!: any;

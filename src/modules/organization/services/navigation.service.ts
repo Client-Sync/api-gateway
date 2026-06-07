@@ -19,11 +19,27 @@ export const MASTER_NAVIGATION: NavGroup[] = [
     group: 'Workspace',
     items: [
       { label: 'Overview', href: '/dashboard', icon: 'LayoutDashboard' },
-      { label: 'Organizations', href: '/dashboard/organizations', icon: 'Building2' },
+      {
+        label: 'Organizations',
+        href: '/dashboard/organizations',
+        icon: 'Building2',
+      },
       {
         label: 'Projects',
         href: '/dashboard/projects',
         icon: 'FolderKanban',
+        requiredPermission: 'projects:read',
+      },
+      {
+        label: 'Analytics',
+        href: '/dashboard/analytics',
+        icon: 'BarChart3',
+        requiredPermission: 'projects:read',
+      },
+      {
+        label: 'Templates',
+        href: '/dashboard/templates',
+        icon: 'LayoutTemplate',
         requiredPermission: 'projects:read',
       },
     ],
@@ -35,6 +51,18 @@ export const MASTER_NAVIGATION: NavGroup[] = [
         label: 'Team Members',
         href: '/dashboard/members',
         icon: 'Users',
+        requiredPermission: 'members:read',
+      },
+      {
+        label: 'Teams',
+        href: '/dashboard/teams',
+        icon: 'Users2',
+        requiredPermission: 'members:read',
+      },
+      {
+        label: 'Workload',
+        href: '/dashboard/members/workload',
+        icon: 'Activity',
         requiredPermission: 'members:read',
       },
       {
@@ -58,6 +86,12 @@ export const MASTER_NAVIGATION: NavGroup[] = [
         label: 'Settings',
         href: '/dashboard/settings',
         icon: 'Settings',
+      },
+      {
+        label: 'Integrations',
+        href: '/dashboard/settings/integrations',
+        icon: 'Plug',
+        requiredPermission: 'organizations:manage',
       },
       {
         label: 'Audit Log',
@@ -85,6 +119,20 @@ export class NavigationService {
     const effectivePermissions = [...permissions];
     if (roles.includes('Owner') && !effectivePermissions.includes('*:*')) {
       effectivePermissions.push('*:*');
+    }
+
+    if (roles.includes('Admin') && effectivePermissions.length === 0) {
+      effectivePermissions.push(
+        'projects:manage',
+        'projects:delete',
+        'members:manage',
+        'members:delete',
+        'members:invite',
+        'organizations:manage',
+        'billing:read',
+        'tasks:manage',
+        'tasks:delete',
+      );
     }
 
     if (roles.includes('Member') && effectivePermissions.length === 0) {

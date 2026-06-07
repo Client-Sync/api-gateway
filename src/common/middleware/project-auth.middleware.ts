@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { AppDataSource } from '../../config/data-source.js';
 import {
   ProjectMember,
@@ -24,7 +24,6 @@ export class ProjectAuthMiddleware {
           );
         }
 
-        // Allow GET reads on public projects without membership check
         if (req.method === 'GET') {
           const projectRepo = AppDataSource.getRepository(Project);
           const project = await projectRepo.findOne({
@@ -48,7 +47,6 @@ export class ProjectAuthMiddleware {
           throw new AppError('Insufficient project-level permissions', 403);
         }
 
-        // Attach member role context to the request
         req.projectMember = member;
 
         next();

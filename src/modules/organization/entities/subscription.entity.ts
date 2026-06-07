@@ -5,7 +5,7 @@ import { StoragePolicy } from './plan.entity.js';
 
 export enum SubscriptionPlan {
   FREE = 'FREE',
-  BASIC = 'BASIC',
+  STARTER = 'STARTER',
   PRO = 'PRO',
   ENTERPRISE = 'ENTERPRISE',
 }
@@ -83,8 +83,11 @@ export class Subscription extends BaseEntity {
   })
   storagePolicyOverride?: StoragePolicy;
 
-
-  @Column({ name: 'max_overage_cap_override_cents', type: 'int', nullable: true })
+  @Column({
+    name: 'max_overage_cap_override_cents',
+    type: 'int',
+    nullable: true,
+  })
   maxOverageCapOverrideCents?: number;
 
   @Column({ name: 'is_grace_expired', type: 'boolean', default: false })
@@ -106,4 +109,3 @@ export class Subscription extends BaseEntity {
   @JoinColumn({ name: 'organization_id', referencedColumnName: 'id' })
   organization!: Organization;
 }
-

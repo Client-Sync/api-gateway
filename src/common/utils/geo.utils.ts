@@ -39,9 +39,12 @@ const lookupCountryByIp = async (ip: string): Promise<string | null> => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3000); // 3s timeout
 
-    const response = await fetch(`http://ip-api.com/json/${ip}?fields=status,countryCode`, {
-      signal: controller.signal,
-    });
+    const response = await fetch(
+      `http://ip-api.com/json/${ip}?fields=status,countryCode`,
+      {
+        signal: controller.signal,
+      },
+    );
     clearTimeout(timeout);
 
     if (!response.ok) return null;
@@ -114,3 +117,44 @@ export const isRegionalMarket = (countryCode: string): boolean => {
   const regionalMarkets = ['BD'];
   return regionalMarkets.includes(countryCode.toUpperCase());
 };
+
+/** Returns the canonical IANA timezone for a country code. Defaults to 'UTC'. */
+export function getDefaultTimezone(countryCode: string): string {
+  const map: Record<string, string> = {
+    BD: 'Asia/Dhaka',
+    IN: 'Asia/Kolkata',
+    US: 'America/New_York',
+    GB: 'Europe/London',
+    SG: 'Asia/Singapore',
+    AE: 'Asia/Dubai',
+    AU: 'Australia/Sydney',
+    CA: 'America/Toronto',
+    JP: 'Asia/Tokyo',
+    DE: 'Europe/Berlin',
+    FR: 'Europe/Paris',
+    PK: 'Asia/Karachi',
+    NL: 'Europe/Amsterdam',
+    BR: 'America/Sao_Paulo',
+    NG: 'Africa/Lagos',
+  };
+  return map[countryCode?.toUpperCase()] ?? 'UTC';
+}
+
+/** Returns the ISO 4217 currency code for a country code. Defaults to 'USD'. */
+export function getDefaultCurrency(countryCode: string): string {
+  const map: Record<string, string> = {
+    BD: 'BDT',
+    IN: 'INR',
+    GB: 'GBP',
+    AU: 'AUD',
+    CA: 'CAD',
+    JP: 'JPY',
+    SG: 'SGD',
+    AE: 'AED',
+    DE: 'EUR',
+    FR: 'EUR',
+    NL: 'EUR',
+    BR: 'BRL',
+  };
+  return map[countryCode?.toUpperCase()] ?? 'USD';
+}

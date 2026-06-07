@@ -67,4 +67,21 @@ router.get(
   controller.getUpcomingInvoice,
 );
 
+// GET /organizations/:id/stripe/proration?plan=PRO&cadence=MONTHLY
+router.get(
+  '/:id/stripe/proration',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('billing:manage'),
+  controller.previewProration,
+);
+
+router.delete(
+  '/:id/stripe/subscription',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('billing:manage'),
+  controller.cancelSubscription,
+);
+
 export default router;

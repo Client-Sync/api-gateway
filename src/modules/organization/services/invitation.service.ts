@@ -4,12 +4,16 @@ import { Invitation, InvitationStatus } from '../entities/invitation.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
 import { EmailService } from '../../../common/services/email.service.js';
 import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
-import { OrganizationMember } from '../entities/organization-member.entity.js';
+import {
+  OrganizationMember,
+  MemberStatus,
+} from '../entities/organization-member.entity.js';
 import { UserRole } from '../entities/user-role.entity.js';
 import { Role } from '../entities/role.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 import { env } from '../../../config/env.js';
 import { addDays, isBefore } from 'date-fns';
+import { IsNull } from 'typeorm';
 import {
   ProjectMember,
   ProjectRole,
@@ -36,14 +40,13 @@ export class InvitationService extends BaseService {
         where: { organizationId: data.organizationId },
       });
       const planName =
-        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING' ? (sub as any).plan : 'FREE';
+        (sub as any)?.status === 'ACTIVE' || (sub as any)?.status === 'TRIALING'
+          ? (sub as any).plan
+          : 'FREE';
 
       const { Plan } = await import('../entities/plan.entity.js');
       const planRepo = AppDataSource.getRepository(Plan);
-      let planDetails = await planRepo.findOne({ where: { name: planName } });
-      if (!planDetails && planName === 'BASIC') {
-        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
-      }
+      const planDetails = await planRepo.findOne({ where: { name: planName } });
 
       const limit = planDetails?.includedSeats ?? 5;
 
@@ -231,7 +234,7 @@ export class InvitationService extends BaseService {
       const invitation = await this.repo.findOne({
         where: { token },
         relations: {
-          organization: true
+          organization: true,
         } as any,
       });
 
@@ -253,7 +256,7 @@ export class InvitationService extends BaseService {
       const invitation = await this.repo.findOne({
         where: { token },
         relations: {
-          organization: true
+          organization: true,
         } as any,
       });
       if (!invitation) throw new Error('Invalid invitation token');
@@ -279,14 +282,45 @@ export class InvitationService extends BaseService {
       try {
         const memberRepo =
           queryRunner.manager.getRepository(OrganizationMember);
-        const member = memberRepo.create({
-          userId,
-          organizationId: invitation.organizationId,
+
+        // Re-invite path: restore a previously soft-deleted member rather than
+        // inserting a new row (which would violate the unique(userId, orgId) constraint).
+        const existingMember = await memberRepo.findOne({
+          where: { userId, organizationId: invitation.organizationId },
+          withDeleted: true,
         });
-        const savedMember = await memberRepo.save(member);
+
+        let savedMember: OrganizationMember;
+        if (existingMember) {
+          await memberRepo.recover(existingMember);
+          existingMember.status = MemberStatus.ACTIVE;
+          savedMember = await memberRepo.save(existingMember);
+          // Hard-delete stale UserRole rows — softDelete on the member didn't
+          // cascade-delete them, so they'd cause a duplicate key on re-assign.
+          await queryRunner.manager.getRepository(UserRole).delete({
+            userId,
+            organizationId: invitation.organizationId,
+          });
+        } else {
+          savedMember = await memberRepo.save(
+            memberRepo.create({
+              userId,
+              organizationId: invitation.organizationId,
+            }),
+          );
+        }
 
         const roleRepo = queryRunner.manager.getRepository(Role);
-        const role = await roleRepo.findOneBy({ name: invitation.role });
+        // Prefer org-specific role over system role with same name
+        const role =
+          (await roleRepo.findOneBy({
+            name: invitation.role,
+            organizationId: invitation.organizationId,
+          })) ??
+          (await roleRepo.findOneBy({
+            name: invitation.role,
+            organizationId: IsNull(),
+          }));
 
         if (role) {
           const userRoleRepo = queryRunner.manager.getRepository(UserRole);
@@ -321,6 +355,14 @@ export class InvitationService extends BaseService {
 
         invitation.status = InvitationStatus.ACCEPTED;
         await queryRunner.manager.save(invitation);
+
+        // Stamp the notification so the UI hides the "Join Team" button
+        await queryRunner.query(
+          `UPDATE notifications
+           SET data = data || '{"invitationStatus":"ACCEPTED"}'::jsonb
+           WHERE type = 'TEAM_INVITATION' AND data->>'token' = $1`,
+          [token],
+        );
 
         await queryRunner.commitTransaction();
 

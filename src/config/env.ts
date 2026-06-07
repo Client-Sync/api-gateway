@@ -18,6 +18,11 @@ const envSchema = z.object({
   DB_PASSWORD: z.string(),
   DB_NAME: z.string(),
   REDIS_URL: z.string().default('redis://localhost:6379'),
+  // Redis Sentinel (optional — set these to enable HA mode)
+  // REDIS_SENTINEL_HOSTS: comma-separated "host:port" e.g. "s1:26379,s2:26379,s3:26379"
+  REDIS_SENTINEL_HOSTS: z.string().optional(),
+  REDIS_SENTINEL_NAME: z.string().default('mymaster'),
+  REDIS_SENTINEL_PASSWORD: z.string().optional(),
   SEED_DATABASE: z.string().default('false'),
   ENCRYPTION_SECRET: z
     .string()
@@ -36,17 +41,41 @@ const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string().default('sk_test_placeholder'),
   STRIPE_WEBHOOK_SECRET: z.string().default('whsec_placeholder'),
 
-  // Fix #5: Per-plan Stripe Price IDs (Global region)
-  STRIPE_BASIC_MONTHLY_PRICE_ID: z.string().default('price_placeholder_basic_mo'),
-  STRIPE_BASIC_YEARLY_PRICE_ID: z.string().default('price_placeholder_basic_yr'),
+  // Per-plan Stripe Price IDs (Global region)
+  STRIPE_STARTER_MONTHLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_starter_mo'),
+  STRIPE_STARTER_YEARLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_starter_yr'),
   STRIPE_PRO_MONTHLY_PRICE_ID: z.string().default('price_placeholder_pro_mo'),
   STRIPE_PRO_YEARLY_PRICE_ID: z.string().default('price_placeholder_pro_yr'),
+  STRIPE_ENTERPRISE_MONTHLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_enterprise_mo'),
+  STRIPE_ENTERPRISE_YEARLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_enterprise_yr'),
 
   // Per-plan Stripe Price IDs (BD regional)
-  STRIPE_BD_BASIC_MONTHLY_PRICE_ID: z.string().default('price_placeholder_bd_basic_mo'),
-  STRIPE_BD_BASIC_YEARLY_PRICE_ID: z.string().default('price_placeholder_bd_basic_yr'),
-  STRIPE_BD_PRO_MONTHLY_PRICE_ID: z.string().default('price_placeholder_bd_pro_mo'),
-  STRIPE_BD_PRO_YEARLY_PRICE_ID: z.string().default('price_placeholder_bd_pro_yr'),
+  STRIPE_BD_STARTER_MONTHLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_bd_starter_mo'),
+  STRIPE_BD_STARTER_YEARLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_bd_starter_yr'),
+  STRIPE_BD_PRO_MONTHLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_bd_pro_mo'),
+  STRIPE_BD_PRO_YEARLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_bd_pro_yr'),
+  STRIPE_BD_ENTERPRISE_MONTHLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_bd_enterprise_mo'),
+  STRIPE_BD_ENTERPRISE_YEARLY_PRICE_ID: z
+    .string()
+    .default('price_placeholder_bd_enterprise_yr'),
 
   // Legacy — kept for backward compatibility, mapped to PRO
   STRIPE_GLOBAL_MONTHLY_PRICE_ID: z
@@ -73,6 +102,11 @@ const envSchema = z.object({
   SUPABASE_STORAGE_REGION: z.string().default('ap-southeast-2'),
   SUPABASE_STORAGE_ACCESS_KEY_ID: z.string(),
   SUPABASE_STORAGE_SECRET_ACCESS_KEY: z.string(),
+
+  // Web Push / VAPID (generate once with: npx web-push generate-vapid-keys)
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('mailto:support@clientsync.io'),
 
   LIVEKIT_URL: z
     .string()
@@ -110,6 +144,9 @@ export const env = {
     name: config.DB_NAME,
     seed: config.SEED_DATABASE === 'true',
     redisUrl: config.REDIS_URL,
+    redisSentinelHosts: config.REDIS_SENTINEL_HOSTS,
+    redisSentinelName: config.REDIS_SENTINEL_NAME,
+    redisSentinelPassword: config.REDIS_SENTINEL_PASSWORD,
   },
 
   cors: {
@@ -131,15 +168,34 @@ export const env = {
   stripe: {
     secretKey: config.STRIPE_SECRET_KEY,
     webhookSecret: config.STRIPE_WEBHOOK_SECRET,
-    // Fix #5: Per-plan price IDs
     prices: {
       global: {
-        basic: { monthly: config.STRIPE_BASIC_MONTHLY_PRICE_ID, yearly: config.STRIPE_BASIC_YEARLY_PRICE_ID },
-        pro: { monthly: config.STRIPE_PRO_MONTHLY_PRICE_ID, yearly: config.STRIPE_PRO_YEARLY_PRICE_ID },
+        starter: {
+          monthly: config.STRIPE_STARTER_MONTHLY_PRICE_ID,
+          yearly: config.STRIPE_STARTER_YEARLY_PRICE_ID,
+        },
+        pro: {
+          monthly: config.STRIPE_PRO_MONTHLY_PRICE_ID,
+          yearly: config.STRIPE_PRO_YEARLY_PRICE_ID,
+        },
+        enterprise: {
+          monthly: config.STRIPE_ENTERPRISE_MONTHLY_PRICE_ID,
+          yearly: config.STRIPE_ENTERPRISE_YEARLY_PRICE_ID,
+        },
       },
       bd: {
-        basic: { monthly: config.STRIPE_BD_BASIC_MONTHLY_PRICE_ID, yearly: config.STRIPE_BD_BASIC_YEARLY_PRICE_ID },
-        pro: { monthly: config.STRIPE_BD_PRO_MONTHLY_PRICE_ID, yearly: config.STRIPE_BD_PRO_YEARLY_PRICE_ID },
+        starter: {
+          monthly: config.STRIPE_BD_STARTER_MONTHLY_PRICE_ID,
+          yearly: config.STRIPE_BD_STARTER_YEARLY_PRICE_ID,
+        },
+        pro: {
+          monthly: config.STRIPE_BD_PRO_MONTHLY_PRICE_ID,
+          yearly: config.STRIPE_BD_PRO_YEARLY_PRICE_ID,
+        },
+        enterprise: {
+          monthly: config.STRIPE_BD_ENTERPRISE_MONTHLY_PRICE_ID,
+          yearly: config.STRIPE_BD_ENTERPRISE_YEARLY_PRICE_ID,
+        },
       },
     },
     // Legacy IDs (backward compat — mapped to PRO)
@@ -171,6 +227,12 @@ export const env = {
     },
   },
   encryptionSecret: config.ENCRYPTION_SECRET,
+
+  webPush: {
+    vapidPublicKey: config.VAPID_PUBLIC_KEY,
+    vapidPrivateKey: config.VAPID_PRIVATE_KEY,
+    vapidSubject: config.VAPID_SUBJECT,
+  },
 
   liveKit: {
     url: config.LIVEKIT_URL,

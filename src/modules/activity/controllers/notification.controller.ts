@@ -9,18 +9,22 @@ export class NotificationController extends BaseController {
 
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const { cursor, limit } = req.query;
       const result = await this.service.listByUser(
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
+        {
+          cursor: cursor as string | undefined,
+          limit: limit ? parseInt(limit as string) : undefined,
+        },
       );
       const unreadCount = await this.service.getUnreadCount(
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
-
       return this.sendResponse(
         res,
-        { notifications: result, unreadCount },
+        { ...result, unreadCount },
         'Notifications retrieved',
       );
     } catch (err) {
@@ -30,7 +34,11 @@ export class NotificationController extends BaseController {
 
   listAll = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.listAllByUser(req.user!.id);
+      const { cursor, limit } = req.query;
+      const result = await this.service.listAllByUser(req.user!.id, {
+        cursor: cursor as string | undefined,
+        limit: limit ? parseInt(limit as string) : undefined,
+      });
       return this.sendResponse(res, result, 'All notifications retrieved');
     } catch (err) {
       return next(err);
@@ -39,7 +47,10 @@ export class NotificationController extends BaseController {
 
   markRead = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await this.service.markAsRead(req.params.id as string, req.user!.id);
+      const result = await this.service.markAsRead(
+        req.params.id as string,
+        req.user!.id,
+      );
       return this.sendResponse(res, result, 'Notification marked as read');
     } catch (err) {
       return next(err);
@@ -48,8 +59,46 @@ export class NotificationController extends BaseController {
 
   markAllRead = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.markAllAsRead(req.user!.id, (req.organizationId as string));
+      await this.service.markAllAsRead(
+        req.user!.id,
+        req.organizationId as string,
+      );
       return this.sendResponse(res, null, 'All notifications marked as read');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  getPreferences = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.getPreferences(req.user!.id);
+      return this.sendResponse(
+        res,
+        result,
+        'Notification preferences retrieved',
+      );
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  setPreference = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { type } = req.params;
+      const { inApp, email, push } = req.body;
+      const { NotificationType } =
+        await import('../entities/notification.entity.js');
+
+      if (!Object.values(NotificationType).includes(type as any)) {
+        return next(new Error(`Invalid notification type: ${type}`));
+      }
+
+      const result = await this.service.setPreference(
+        req.user!.id,
+        type as any,
+        { inApp, email, push },
+      );
+      return this.sendResponse(res, result, 'Preference saved');
     } catch (err) {
       return next(err);
     }

@@ -4,8 +4,8 @@ import { redis } from '../../config/redis.js';
 import { AppError } from '../exceptions/app-error.js';
 
 export const authRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Limit each IP to 10 requests per `window`
+  windowMs: 15 * 60 * 1000,
+  max: 10,
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisStore({
@@ -22,8 +22,8 @@ export const authRateLimiter = rateLimit({
 });
 
 export const mutationRateLimiter = rateLimit({
-  windowMs: 1 * 60 * 1000, // 1 minute
-  max: 30, // Limit each IP to 30 requests per `window`
+  windowMs: 1 * 60 * 1000,
+  max: 30,
   standardHeaders: true,
   legacyHeaders: false,
   store: new RedisStore({

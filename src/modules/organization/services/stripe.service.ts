@@ -8,7 +8,10 @@ import {
   SubscriptionStatus,
   SubscriptionCadence,
 } from '../entities/subscription.entity.js';
-import { BILLING_CONFIG, resolvePlanFromPriceId } from '../../../config/billing.config.js';
+import {
+  BILLING_CONFIG,
+  resolvePlanFromPriceId,
+} from '../../../config/billing.config.js';
 import {
   getCountryCode,
   isRegionalMarket,
@@ -25,7 +28,6 @@ import { OrganizationRepository } from '../repositories/organization.repository.
 import { NotificationType } from '../../activity/entities/notification.entity.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
-
 
 export class StripeService extends BaseService {
   private stripe: Stripe;
@@ -64,13 +66,8 @@ export class StripeService extends BaseService {
     const useRegional = isRegionalMarket(countryCode);
 
     // Fix #5: Select the correct Stripe Price ID based on plan + region + cadence
-    if (plan === SubscriptionPlan.FREE || plan === SubscriptionPlan.ENTERPRISE) {
-      throw new AppError(
-        plan === SubscriptionPlan.FREE
-          ? 'Cannot subscribe to Free plan via checkout'
-          : 'Enterprise plan requires contacting sales',
-        400,
-      );
+    if (plan === SubscriptionPlan.FREE) {
+      throw new AppError('Cannot subscribe to Free plan via checkout', 400);
     }
 
     const regionPrices = useRegional
@@ -84,6 +81,13 @@ export class StripeService extends BaseService {
       cadence === SubscriptionCadence.YEARLY
         ? planPrices.YEARLY.priceId
         : planPrices.MONTHLY.priceId;
+
+    if (!priceId || priceId.startsWith('price_placeholder')) {
+      throw new AppError(
+        'Stripe is not configured for this plan. Please contact support.',
+        503,
+      );
+    }
 
     // Get current member count for initial quantity
     const memberRepo = AppDataSource.getRepository('organization_members');
@@ -107,6 +111,7 @@ export class StripeService extends BaseService {
       ],
       mode: 'subscription',
       allow_promotion_codes: true,
+      billing_address_collection: 'auto',
       subscription_data: {
         trial_period_days: BILLING_CONFIG.TRIAL_DAYS,
         metadata: {
@@ -191,6 +196,79 @@ export class StripeService extends BaseService {
     return { verified: true, subscription: result };
   }
 
+  /** Preview what the user will be charged when upgrading mid-cycle */
+  async previewProration(
+    organizationId: string,
+    newPlan: string,
+    cadence: string,
+  ) {
+    const sub = await this.subRepo.findOne({ where: { organizationId } });
+    if (!sub?.stripeSubscriptionId || !sub.stripeCustomerId) {
+      throw new AppError('No active subscription found', 404);
+    }
+
+    const subscription = await this.stripe.subscriptions.retrieve(
+      sub.stripeSubscriptionId,
+    );
+    const currentItem = subscription.items.data[0];
+
+    const { BILLING_CONFIG, resolvePlanFromPriceId } =
+      await import('../../../config/billing.config.js');
+    const { SubscriptionPlan, SubscriptionCadence } =
+      await import('../entities/subscription.entity.js');
+
+    const { getCountryCode, isRegionalMarket } =
+      await import('../../../common/utils/geo.utils.js');
+
+    const countryCode = sub.countryCode || 'US';
+    const useRegional = isRegionalMarket(countryCode);
+    const regionPrices = useRegional
+      ? BILLING_CONFIG.PRICES.REGIONAL_BD
+      : BILLING_CONFIG.PRICES.GLOBAL;
+
+    const planPrices = (regionPrices as any)[newPlan];
+    if (!planPrices) throw new AppError(`Invalid plan: ${newPlan}`, 400);
+
+    const priceId =
+      cadence === 'YEARLY'
+        ? planPrices.YEARLY.priceId
+        : planPrices.MONTHLY.priceId;
+
+    if (!priceId || priceId.startsWith('price_placeholder')) {
+      throw new AppError(
+        'Stripe is not configured for this plan. Please contact support.',
+        503,
+      );
+    }
+
+    const prorationDate = Math.floor(Date.now() / 1000);
+
+    const invoice = await this.stripe.invoices.createPreview({
+      customer: sub.stripeCustomerId,
+      subscription: sub.stripeSubscriptionId,
+      subscription_details: {
+        items: [
+          {
+            id: currentItem.id,
+            price: priceId,
+          },
+        ],
+        proration_date: prorationDate,
+      },
+    });
+
+    return {
+      amountDueCents: invoice.amount_due,
+      currency: invoice.currency,
+      lines: invoice.lines.data.map(
+        (l: { description: string | null; amount: number }) => ({
+          description: l.description,
+          amountCents: l.amount,
+        }),
+      ),
+    };
+  }
+
   async createPortalSession(organizationId: string) {
     const sub = await this.subRepo.findOne({
       where: { organizationId },
@@ -232,10 +310,10 @@ export class StripeService extends BaseService {
           },
         );
       } catch (err: any) {
-        if (err?.message?.includes("signed up for Connect")) {
+        if (err?.message?.includes('signed up for Connect')) {
           throw new AppError(
-            "Stripe Connect is not enabled on your Stripe account. Please sign up for Connect at https://dashboard.stripe.com/connect in your Stripe Dashboard to enable this feature.",
-            400
+            'Stripe Connect is not enabled on your Stripe account. Please sign up for Connect at https://dashboard.stripe.com/connect in your Stripe Dashboard to enable this feature.',
+            400,
           );
         }
         throw err;
@@ -257,7 +335,7 @@ export class StripeService extends BaseService {
       where: { id: invoiceId, organization: { slug } },
       relations: {
         organization: true,
-        project: true
+        project: true,
       } as any,
     });
 
@@ -316,9 +394,6 @@ export class StripeService extends BaseService {
     // Load Plan to fetch current configuration
     const planRepo = AppDataSource.getRepository(Plan);
     let planDetails = await planRepo.findOne({ where: { name: sub.plan } });
-    if (!planDetails && sub.plan === 'BASIC') {
-      planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
-    }
     if (!planDetails) {
       planDetails = await planRepo.findOne({ where: { name: 'FREE' } });
     }
@@ -344,7 +419,8 @@ export class StripeService extends BaseService {
     const storageBytesUsed = parseInt(storageResult?.totalBytes || '0', 10);
 
     const quotaMb = planDetails?.includedStorageMb ?? 1024;
-    const policy = sub.storagePolicyOverride || planDetails?.storagePolicy || 'BLOCK';
+    const policy =
+      sub.storagePolicyOverride || planDetails?.storagePolicy || 'BLOCK';
 
     return {
       ...sub,
@@ -361,11 +437,12 @@ export class StripeService extends BaseService {
 
   async getUpcomingInvoice(organizationId: string) {
     const sub = await this.subRepo.findOne({ where: { organizationId } });
-    if (!sub?.stripeCustomerId) return null;
+    if (!sub?.stripeCustomerId || !sub?.stripeSubscriptionId) return null;
 
     try {
       const upcoming = await (this.stripe.invoices as any).retrieveUpcoming({
         customer: sub.stripeCustomerId,
+        subscription: sub.stripeSubscriptionId,
       });
       return {
         amountDue: upcoming.amount_due / 100,
@@ -378,8 +455,8 @@ export class StripeService extends BaseService {
         })),
       };
     } catch (err: any) {
-      // No upcoming invoice (e.g. cancelled sub) — not an error for the user
-      this.logger.warn(
+      // Expected when trialing with no payment method — not a real error
+      this.logger.debug(
         `No upcoming invoice for org ${organizationId}: ${err.message}`,
       );
       return null;
@@ -393,12 +470,44 @@ export class StripeService extends BaseService {
     return {
       plans,
       global: {
-        monthly: BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.BASIC].MONTHLY.amount / 100,
-        yearly: BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.BASIC].YEARLY.amount / 100,
+        starterMonthly:
+          BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.STARTER].MONTHLY
+            .amount / 100,
+        starterYearly:
+          BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.STARTER].YEARLY.amount /
+          100,
+        monthly:
+          BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.PRO].MONTHLY.amount /
+          100,
+        yearly:
+          BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.PRO].YEARLY.amount /
+          100,
+        enterpriseMonthly:
+          BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.ENTERPRISE].MONTHLY
+            .amount / 100,
+        enterpriseYearly:
+          BILLING_CONFIG.PRICES.GLOBAL[SubscriptionPlan.ENTERPRISE].YEARLY
+            .amount / 100,
       },
       bd: {
-        monthly: BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.BASIC].MONTHLY.amount / 100,
-        yearly: BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.BASIC].YEARLY.amount / 100,
+        starterMonthly:
+          BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.STARTER].MONTHLY
+            .amount / 100,
+        starterYearly:
+          BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.STARTER].YEARLY
+            .amount / 100,
+        monthly:
+          BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.PRO].MONTHLY
+            .amount / 100,
+        yearly:
+          BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.PRO].YEARLY
+            .amount / 100,
+        enterpriseMonthly:
+          BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.ENTERPRISE].MONTHLY
+            .amount / 100,
+        enterpriseYearly:
+          BILLING_CONFIG.PRICES.REGIONAL_BD[SubscriptionPlan.ENTERPRISE].YEARLY
+            .amount / 100,
       },
       trialDays: BILLING_CONFIG.TRIAL_DAYS,
     };
@@ -457,8 +566,16 @@ export class StripeService extends BaseService {
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
-        this.logger.info(`Processing checkout session: ${session.id}`);
-        await this.updateSubscriptionFromSession(session);
+        this.logger.info(
+          `Processing checkout session: ${session.id} (mode: ${session.mode})`,
+        );
+        if (session.mode === 'subscription') {
+          await this.updateSubscriptionFromSession(session);
+        } else {
+          this.logger.info(
+            `Skipping non-subscription checkout session: ${session.id}`,
+          );
+        }
         break;
       }
       case 'checkout.session.expired': {
@@ -520,7 +637,9 @@ export class StripeService extends BaseService {
 
     // Update period end if available
     const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
-    sub.currentPeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
+    sub.currentPeriodEnd = new Date(
+      (stripeSub as any).current_period_end * 1000,
+    );
     await this.subRepo.save(sub);
 
     await this.activityService.log({
@@ -534,16 +653,22 @@ export class StripeService extends BaseService {
       },
     });
 
-    // Send receipt email
+    // Send receipt email (include BDT equivalent for BD orgs)
     const orgRepo = new OrganizationRepository();
     const owner = await orgRepo.findOwner(sub.organizationId);
     if (owner?.user) {
       const emailService = new EmailService();
+      const org = (await AppDataSource.getRepository('organizations').findOne({
+        where: { id: sub.organizationId },
+      })) as any;
+      const usdAmount = (invoice.amount_paid ?? 0) / 100;
+      const bdtEquivalent = org?.currency === 'BDT' ? usdAmount * 120 : null;
       await emailService.sendPaymentReceiptEmail(
         owner.user.email,
-        (invoice.amount_paid ?? 0) / 100,
+        usdAmount,
         invoice.currency,
         invoice.hosted_invoice_url,
+        bdtEquivalent,
       );
     }
   }
@@ -558,12 +683,12 @@ export class StripeService extends BaseService {
     if (sub) {
       sub.status = SubscriptionStatus.PAST_DUE;
       sub.dunningCount = (sub.dunningCount ?? 0) + 1;
-      
+
       // If payment fails 3 or more times, trigger resource lock (freeze workspace)
       if (sub.dunningCount >= 3) {
         sub.isResourceLocked = true;
       }
-      
+
       await this.subRepo.save(sub);
 
       await this.activityService.log({
@@ -687,7 +812,9 @@ export class StripeService extends BaseService {
     sub.stripeCustomerId = stripeCustomerId;
     sub.stripeSubscriptionId = stripeSub.id;
     sub.status = stripeSub.status.toUpperCase() as SubscriptionStatus;
-    sub.currentPeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
+    sub.currentPeriodEnd = new Date(
+      (stripeSub as any).current_period_end * 1000,
+    );
     sub.plan = plan;
     sub.cadence =
       (stripeSub.metadata?.cadence as SubscriptionCadence) ||
@@ -698,52 +825,7 @@ export class StripeService extends BaseService {
     await this.subRepo.save(sub);
     this.logger.info(`Subscription saved successfully for org: ${orgId}`);
 
-    // Enforce limits (active projects and seat count check)
-    try {
-      const planRepo = AppDataSource.getRepository(Plan);
-      let planDetails = await planRepo.findOne({ where: { name: plan } });
-      if (!planDetails && plan === 'BASIC') {
-        planDetails = await planRepo.findOne({ where: { name: 'STARTER' } });
-      }
-      if (planDetails) {
-        const maxProjects = planDetails.includedProjects;
-        const maxSeats = planDetails.includedSeats;
-
-        // Auto-archive oldest excess projects if above limit
-        const projectRepo = AppDataSource.getRepository(Project);
-        const activeProjects = await projectRepo.find({
-          where: { organizationId: orgId, isArchived: false },
-          order: { createdAt: 'ASC' },
-        });
-
-        if (activeProjects.length > maxProjects) {
-          this.logger.info(`Organization ${orgId} downgraded. Archiving excess projects (limit: ${maxProjects})`);
-          const excessProjects = activeProjects.slice(maxProjects);
-          for (const proj of excessProjects) {
-            proj.isArchived = true;
-            proj.archivedAt = new Date();
-            await projectRepo.save(proj);
-          }
-        }
-
-        // Lock workspace resources if seat count is exceeded
-        const memberRepo = AppDataSource.getRepository(OrganizationMember);
-        const activeMembersCount = await memberRepo.count({
-          where: { organizationId: orgId },
-        });
-
-        if (activeMembersCount > maxSeats) {
-          sub.isResourceLocked = true;
-          await this.subRepo.save(sub);
-          this.logger.info(`Organization ${orgId} resource locked. Seats active: ${activeMembersCount} (limit: ${maxSeats})`);
-        } else {
-          sub.isResourceLocked = false;
-          await this.subRepo.save(sub);
-        }
-      }
-    } catch (limitErr) {
-      this.logger.error('Failed to enforce plan limits on downgrade:', limitErr);
-    }
+    await this.enforcePlanLimits(orgId, plan, sub);
 
     // Send welcome email for brand new subscriptions
     if (isNew) {
@@ -765,6 +847,55 @@ export class StripeService extends BaseService {
       } catch (emailErr) {
         this.logger.error('Failed to send welcome email:', emailErr);
       }
+    }
+  }
+
+  private async enforcePlanLimits(
+    orgId: string,
+    plan: string,
+    sub: Subscription,
+  ) {
+    try {
+      const planRepo = AppDataSource.getRepository(Plan);
+      const planDetails = await planRepo.findOne({ where: { name: plan } });
+      if (!planDetails) return;
+
+      const maxProjects = planDetails.includedProjects;
+      const maxSeats = planDetails.includedSeats;
+
+      const projectRepo = AppDataSource.getRepository(Project);
+      const activeProjects = await projectRepo.find({
+        where: { organizationId: orgId, isArchived: false },
+        order: { createdAt: 'ASC' },
+      });
+
+      if (activeProjects.length > maxProjects) {
+        this.logger.info(
+          `Organization ${orgId} over project limit (${activeProjects.length}/${maxProjects}). Archiving excess.`,
+        );
+        const excessProjects = activeProjects.slice(maxProjects);
+        for (const proj of excessProjects) {
+          proj.isArchived = true;
+          proj.archivedAt = new Date();
+          await projectRepo.save(proj);
+        }
+      }
+
+      const memberRepo = AppDataSource.getRepository(OrganizationMember);
+      const activeMembersCount = await memberRepo.count({
+        where: { organizationId: orgId },
+      });
+
+      sub.isResourceLocked = activeMembersCount > maxSeats;
+      await this.subRepo.save(sub);
+
+      if (sub.isResourceLocked) {
+        this.logger.info(
+          `Organization ${orgId} resource locked. Seats: ${activeMembersCount}/${maxSeats}`,
+        );
+      }
+    } catch (limitErr) {
+      this.logger.error('Failed to enforce plan limits:', limitErr);
     }
   }
 
@@ -844,7 +975,9 @@ export class StripeService extends BaseService {
     });
 
     if (sub) {
-      const stripePeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
+      const stripePeriodEnd = new Date(
+        (stripeSub as any).current_period_end * 1000,
+      );
       if (
         sub.currentPeriodEnd &&
         stripePeriodEnd < sub.currentPeriodEnd &&
@@ -882,7 +1015,9 @@ export class StripeService extends BaseService {
 
       const previousCancelAtPeriodEnd = sub.cancelAtPeriodEnd;
       sub.status = newStatus;
-      sub.currentPeriodEnd = new Date((stripeSub as any).current_period_end * 1000);
+      sub.currentPeriodEnd = new Date(
+        (stripeSub as any).current_period_end * 1000,
+      );
       sub.plan = plan;
       sub.quantity = stripeSub.items.data[0].quantity || sub.quantity;
       sub.cancelAtPeriodEnd = stripeSub.cancel_at_period_end;
@@ -892,6 +1027,14 @@ export class StripeService extends BaseService {
       }
 
       await this.subRepo.save(sub);
+
+      // Enforce project/seat limits whenever plan changes (e.g. downgrade via portal)
+      if (
+        newStatus === SubscriptionStatus.ACTIVE ||
+        newStatus === SubscriptionStatus.TRIALING
+      ) {
+        await this.enforcePlanLimits(sub.organizationId, plan, sub);
+      }
 
       // Send cancellation confirmation when user cancels via portal
       if (!previousCancelAtPeriodEnd && stripeSub.cancel_at_period_end) {

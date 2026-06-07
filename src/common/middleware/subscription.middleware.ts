@@ -1,29 +1,46 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
+import { BILLING_CONFIG } from '../../config/billing.config.js';
 import { AppDataSource } from '../../config/data-source.js';
+import {
+  Plan,
+  StoragePolicy,
+} from '../../modules/organization/entities/plan.entity.js';
 import {
   Subscription,
   SubscriptionPlan,
   SubscriptionStatus,
 } from '../../modules/organization/entities/subscription.entity.js';
-import { Plan, StoragePolicy } from '../../modules/organization/entities/plan.entity.js';
-import { AppError } from '../exceptions/app-error.js';
 import { Project } from '../../modules/project/entities/project.entity.js';
-import { OrganizationMember } from '../../modules/organization/entities/organization-member.entity.js';
-import { ProjectFile } from '../../modules/project/entities/project-file.entity.js';
+import { AppError } from '../exceptions/app-error.js';
 import { UsageCacheService } from '../services/usage-cache.service.js';
 
 export const PLAN_LIMITS = {
   [SubscriptionPlan.FREE]: {
     features: [] as string[],
   },
-  [SubscriptionPlan.BASIC]: {
+  [SubscriptionPlan.STARTER]: {
     features: ['private-projects', 'meetings'] as string[],
   },
   [SubscriptionPlan.PRO]: {
-    features: ['private-projects', 'audit-logs', 'meetings', 'priority-support', 'custom-fields', 'automations'] as string[],
+    features: [
+      'private-projects',
+      'audit-logs',
+      'meetings',
+      'priority-support',
+      'custom-fields',
+      'automations',
+    ] as string[],
   },
   [SubscriptionPlan.ENTERPRISE]: {
-    features: ['private-projects', 'audit-logs', 'meetings', 'priority-support', 'sso', 'custom-fields', 'automations'] as string[],
+    features: [
+      'private-projects',
+      'audit-logs',
+      'meetings',
+      'priority-support',
+      'sso',
+      'custom-fields',
+      'automations',
+    ] as string[],
   },
 };
 
@@ -39,18 +56,19 @@ export class SubscriptionMiddleware {
       let subscription = await subRepo.findOne({ where: { organizationId } });
 
       if (!subscription) {
-        // Automatically create and save the default FREE subscription to DB
         subscription = await subRepo.save(
           subRepo.create({
             organizationId,
             plan: SubscriptionPlan.FREE,
             status: SubscriptionStatus.ACTIVE,
-          })
+          }),
         );
       }
 
       const planRepo = AppDataSource.getRepository(Plan);
-      let planDetails = await planRepo.findOne({ where: { name: subscription.plan } });
+      let planDetails = await planRepo.findOne({
+        where: { name: subscription.plan },
+      });
       if (!planDetails) {
         planDetails = await planRepo.findOne({ where: { name: 'FREE' } });
       }
@@ -60,7 +78,6 @@ export class SubscriptionMiddleware {
       let isFrozen = false;
       let isGracePeriod = false;
 
-      // Frozen evaluation for expired subscriptions
       const isExpired =
         periodEnd &&
         now > periodEnd &&
@@ -92,12 +109,15 @@ export class SubscriptionMiddleware {
         isFrozen = true;
       }
 
-      // Fix #6: Read storage usage from Redis cache instead of raw SUM() per request
-      const totalBytes = await UsageCacheService.getStorageBytes(organizationId);
+      const totalBytes =
+        await UsageCacheService.getStorageBytes(organizationId);
 
       const quotaMb = planDetails?.includedStorageMb ?? 1024;
       const quotaBytes = quotaMb * 1024 * 1024;
-      const storagePolicy = subscription.storagePolicyOverride || planDetails?.storagePolicy || StoragePolicy.BLOCK;
+      const storagePolicy =
+        subscription.storagePolicyOverride ||
+        planDetails?.storagePolicy ||
+        StoragePolicy.BLOCK;
       const isOverLimit = totalBytes > quotaBytes;
 
       req.subscription = {
@@ -138,40 +158,45 @@ export class SubscriptionMiddleware {
     next();
   };
 
-  static enforceStoragePolicy = (req: Request, _res: Response, next: NextFunction) => {
+  static enforceStoragePolicy = async (
+    req: Request,
+    _res: Response,
+    next: NextFunction,
+  ) => {
     if (req.method === 'GET') return next();
 
     const sub = req.subscription;
-    if (sub && sub.storage && sub.storage.isOverLimit) {
+    if (sub?.storage?.isOverLimit) {
       const policy = sub.storage.policy;
       if (policy === StoragePolicy.BLOCK) {
         return next(
           new AppError(
             'Your organization has exceeded its included storage limit. Uploads are blocked. Please upgrade or delete existing files.',
-            402
-          )
+            402,
+          ),
         );
       }
       if (policy === StoragePolicy.GRACE) {
-        // Enforce hard block if grace status indicates it's expired
         const subRepo = AppDataSource.getRepository(Subscription);
-        subRepo.findOne({ where: { organizationId: req.organizationId } }).then((s) => {
+        try {
+          const s = await subRepo.findOne({
+            where: { organizationId: req.organizationId },
+          });
           if (s?.isGraceExpired) {
             return next(
               new AppError(
                 'Your billing storage grace period has expired. Uploads are frozen. Please upgrade or update payment info.',
-                402
-              )
+                402,
+              ),
             );
           }
-          next();
-        }).catch(next);
-        return;
+        } catch (err) {
+          return next(err);
+        }
       }
     }
     next();
   };
-
 
   static requireFeature = (feature: string) => {
     return (req: Request, _res: Response, next: NextFunction) => {
@@ -198,8 +223,9 @@ export class SubscriptionMiddleware {
 
       const limit = req.subscription?.limits?.maxActiveProjects ?? 3;
 
-      // Fix #6: Use cached project count
-      const count = await UsageCacheService.getActiveProjectCount(req.organizationId!);
+      const count = await UsageCacheService.getActiveProjectCount(
+        req.organizationId!,
+      );
 
       if (count >= limit && !req.user?.isSuperAdmin) {
         return next(
@@ -286,7 +312,6 @@ export class SubscriptionMiddleware {
 
       const limit = req.subscription?.limits?.maxMembers ?? 5;
 
-      // Fix #6: Use cached member count
       const count = await UsageCacheService.getMemberCount(req.organizationId!);
 
       if (count >= limit && !req.user?.isSuperAdmin) {
@@ -298,9 +323,50 @@ export class SubscriptionMiddleware {
         );
       }
 
+      const threshold = BILLING_CONFIG.USAGE_WARNING_THRESHOLD;
+      if (limit < 999999 && count / limit >= threshold && req.user?.id) {
+        SubscriptionMiddleware.fireLimitWarning(
+          req.organizationId!,
+          req.user.id,
+          'members',
+          count,
+          limit,
+        ).catch(() => {});
+      }
+
       next();
     } catch (err) {
       next(err);
     }
   };
+
+  private static async fireLimitWarning(
+    organizationId: string,
+    userId: string,
+    resource: string,
+    current: number,
+    limit: number,
+  ) {
+    try {
+      const cacheKey = `limit-warn:${organizationId}:${resource}`;
+      const { redis } = await import('../../config/redis.js');
+      const alreadySent = await redis.get(cacheKey);
+      if (alreadySent) return;
+
+      const { NotificationService } =
+        await import('../../modules/activity/services/notification.service.js');
+      const { NotificationType } =
+        await import('../../modules/activity/entities/notification.entity.js');
+
+      await new NotificationService().create({
+        userId,
+        organizationId,
+        type: NotificationType.SYSTEM,
+        message: `You've used ${current} of ${limit} ${resource} (${Math.round((current / limit) * 100)}% of your plan limit). Consider upgrading soon.`,
+        actionUrl: '/dashboard/billing',
+      });
+
+      await redis.setex(cacheKey, 24 * 60 * 60, '1');
+    } catch {}
+  }
 }

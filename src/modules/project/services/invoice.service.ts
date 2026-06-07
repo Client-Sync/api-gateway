@@ -84,11 +84,19 @@ export class InvoiceService extends BaseService {
 
       const invoiceNumber = `INV-${randomBytes(3).toString('hex').toUpperCase()}`;
 
+      // Inherit org currency so invoices display in the org's configured currency
+      const orgRepo = AppDataSource.getRepository('organizations');
+      const org = (await orgRepo.findOne({
+        where: { id: data.organizationId },
+      })) as any;
+      const currency = org?.currency ?? 'USD';
+
       const invoice = this.repo.create({
         invoiceNumber,
         organizationId: data.organizationId,
         projectId: data.projectId,
         amount: totalAmount,
+        currency,
         status: InvoiceStatus.DRAFT,
         lineItems,
         dueDate: data.dueDate,
@@ -130,7 +138,7 @@ export class InvoiceService extends BaseService {
       const invoice = await this.repo.findOne({
         where: { id, organizationId },
         relations: {
-          project: true
+          project: true,
         } as any,
       });
       if (!invoice) throw new AppError('Invoice not found', 404);

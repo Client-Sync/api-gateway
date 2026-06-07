@@ -1,11 +1,17 @@
 import { NextFunction, Request, Response } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
+import { AppError } from '../../../common/exceptions/app-error.js';
 import { Logger } from '../../../common/logger/logger.js';
 import { AuthService } from '../services/auth.service.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
 import { AppDataSource } from '../../../config/data-source.js';
 import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
 import { User } from '../../user/entities/user.entity.js';
+import {
+  setAuthCookies,
+  clearAuthCookies,
+  getRefreshTokenFromRequest,
+} from '../../../common/utils/auth-cookies.js';
 
 export class AuthController extends BaseController {
   private readonly service = new AuthService();
@@ -106,6 +112,14 @@ export class AuthController extends BaseController {
 
       const result = await this.service.login(req.body);
 
+      // Set httpOnly cookies — tokens are NOT in the response body for browser clients.
+      // API clients (mobile, third-party) still receive tokens in the body.
+      setAuthCookies(
+        res,
+        result.tokens!.accessToken,
+        result.tokens!.refreshToken,
+      );
+
       await this.logAuthEvent(
         req,
         req.body.email,
@@ -132,8 +146,22 @@ export class AuthController extends BaseController {
     try {
       this.logger.info('POST /auth/refresh');
 
-      const { refreshToken, deviceId } = req.body;
+      // Accept token from cookie (browser) or body (API clients)
+      const refreshToken = getRefreshTokenFromRequest(req);
+      const { deviceId } = req.body;
+
+      if (!refreshToken) {
+        return next(new AppError('Refresh token is required', 401));
+      }
+
       const result = await this.service.refreshToken(refreshToken, deviceId);
+
+      // Rotate cookies
+      setAuthCookies(
+        res,
+        result.tokens.accessToken,
+        result.tokens.refreshToken,
+      );
 
       return this.sendResponse(
         res,
@@ -150,7 +178,9 @@ export class AuthController extends BaseController {
     try {
       this.logger.info('POST /auth/logout');
 
-      const { refreshToken } = req.body;
+      clearAuthCookies(res);
+
+      const refreshToken = getRefreshTokenFromRequest(req);
 
       let userId: string | undefined;
       try {
@@ -162,7 +192,7 @@ export class AuthController extends BaseController {
         userId = (storedToken as any)?.userId;
       } catch {}
 
-      await this.service.logout(refreshToken);
+      if (refreshToken) await this.service.logout(refreshToken);
 
       if (userId) {
         await this.logAuthEvent(req, '', 'USER_LOGOUT', 'SUCCESS', userId);
@@ -192,6 +222,13 @@ export class AuthController extends BaseController {
   verifyEmail = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.verifyEmail(req.body);
+      if (result?.tokens) {
+        setAuthCookies(
+          res,
+          result.tokens.accessToken,
+          result.tokens.refreshToken,
+        );
+      }
       return this.sendResponse(res, result, 'Email verified successfully', 200);
     } catch (err) {
       return next(err);

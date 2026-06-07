@@ -1,16 +1,18 @@
-import 'reflect-metadata';
 import http from 'node:http';
+import 'reflect-metadata';
 import app from './app.js';
 import { Logger } from './common/logger/logger.js';
+import { seedAdmin } from './common/utils/admin-seeder.js';
 import { AppDataSource } from './config/data-source.js';
 import { env } from './config/env.js';
+import { stopWorkers } from './config/queue.js';
 import { initSocket } from './config/socket.js';
-import { seedAdmin } from './common/utils/admin-seeder.js';
+import { MaintenanceScheduler } from './modules/activity/services/maintenance.scheduler.js';
+import { ReportScheduler } from './modules/organization/services/report.scheduler.js';
+import { UsageBillingScheduler } from './modules/organization/services/usage-billing.scheduler.js';
 import { DueDateNotificationService } from './modules/project/services/due-date-notification.service.js';
 import { RecurrenceSchedulerService } from './modules/project/services/recurrence-scheduler.service.js';
 import { TrialExpirationService } from './modules/project/services/trial-expiration.service.js';
-import { startWorkers, stopWorkers } from './config/queue.js';
-import { UsageBillingScheduler } from './modules/organization/services/usage-billing.scheduler.js';
 
 class Server {
   private server?: http.Server;
@@ -28,7 +30,9 @@ class Server {
           break;
         } catch (err) {
           retries--;
-          Logger.warn(`Database connection failed. Retrying in ${delay}ms... (${retries} retries left)`);
+          Logger.warn(
+            `Database connection failed. Retrying in ${delay}ms... (${retries} retries left)`,
+          );
           if (retries === 0) throw err;
           await new Promise((res) => setTimeout(res, delay));
           delay *= 2;
@@ -45,15 +49,12 @@ class Server {
 
       initSocket(this.server);
 
-      // Fix #8: Start BullMQ workers for email, notification, usage aggregation
-      startWorkers();
-
       new DueDateNotificationService().startScheduler();
       new RecurrenceSchedulerService().startScheduler();
-      // Fix #16: Start trial expiration checker (runs every hour)
       new TrialExpirationService().startScheduler();
-      // Start metered billing usage aggregation scheduler
       new UsageBillingScheduler().startScheduler();
+      new MaintenanceScheduler().startScheduler();
+      new ReportScheduler().startScheduler();
 
       this.setupGracefulShutdown();
       this.setupProcessHandlers();
@@ -99,7 +100,6 @@ class Server {
           Logger.info('Database connection closed');
         }
 
-        // Fix #8: Stop BullMQ workers gracefully
         await stopWorkers();
 
         process.exit(0);

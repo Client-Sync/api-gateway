@@ -80,19 +80,33 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   },
 ];
 
+// Actions that "manage" covers. It means "configure the resource type" —
+// NOT delete. Wildcard (*) is the only way to grant delete implicitly.
+const MANAGE_COVERS: Action[] = [Action.CREATE, Action.READ, Action.UPDATE];
+
 export function evaluatePermissions(
   userPermissions: string[],
   requiredPermission: string,
 ): boolean {
+  // Super-admin wildcard
   if (userPermissions.includes('*:*') || userPermissions.includes('*'))
     return true;
+
+  // Exact match
   if (userPermissions.includes(requiredPermission)) return true;
 
-  const [reqResource, reqAction] = requiredPermission.split(':');
+  const [reqResource, reqAction] = requiredPermission.split(':') as [
+    Resource,
+    Action,
+  ];
 
+  // resource:* grants everything for that resource
+  if (userPermissions.includes(`${reqResource}:*`)) return true;
+
+  // resource:manage grants create/read/update only — NOT delete
   if (
-    userPermissions.includes(`${reqResource}:*`) ||
-    userPermissions.includes(`${reqResource}:manage`)
+    userPermissions.includes(`${reqResource}:${Action.MANAGE}`) &&
+    MANAGE_COVERS.includes(reqAction as Action)
   ) {
     return true;
   }

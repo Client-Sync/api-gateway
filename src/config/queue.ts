@@ -3,9 +3,27 @@ import { Logger } from '../common/logger/logger.js';
 import { env } from './env.js';
 
 // ── Queue Definitions ────────────────────────────────────
-// Fix #8: BullMQ job queue — moves heavy I/O off the request path
 
-function getRedisConnection() {
+/**
+ * Build a BullMQ-compatible connection descriptor.
+ * Mirrors the logic in redis.ts — Sentinel if configured, else standalone.
+ * BullMQ accepts the same ioredis options object directly.
+ */
+function getRedisConnection(): Record<string, any> {
+  const sentinelHostsRaw = env.db.redisSentinelHosts;
+
+  if (sentinelHostsRaw) {
+    const sentinels = sentinelHostsRaw.split(',').map((entry) => {
+      const [host, portStr] = entry.trim().split(':');
+      return { host: host.trim(), port: parseInt(portStr ?? '26379', 10) };
+    });
+    return {
+      sentinels,
+      name: env.db.redisSentinelName,
+      password: env.db.redisSentinelPassword,
+    };
+  }
+
   try {
     const url = new URL(env.db.redisUrl);
     return {
@@ -23,7 +41,10 @@ const connection = getRedisConnection();
 
 export const emailQueue = new Queue('email', { connection });
 export const notificationQueue = new Queue('notification', { connection });
-export const usageAggregationQueue = new Queue('usage-aggregation', { connection });
+export const usageAggregationQueue = new Queue('usage-aggregation', {
+  connection,
+});
+export const automationQueue = new Queue('automation', { connection });
 
 // ── Processors ───────────────────────────────────────────
 
@@ -48,9 +69,8 @@ async function processEmailJob(job: Job) {
 }
 
 async function processNotificationJob(job: Job) {
-  const { NotificationService } = await import(
-    '../modules/activity/services/notification.service.js'
-  );
+  const { NotificationService } =
+    await import('../modules/activity/services/notification.service.js');
   const notificationService = new NotificationService();
 
   try {
@@ -63,28 +83,59 @@ async function processNotificationJob(job: Job) {
 }
 
 async function processUsageAggregationJob(job: Job) {
-  const { UsageCacheService } = await import(
-    '../common/services/usage-cache.service.js'
-  );
+  const { UsageCacheService } =
+    await import('../common/services/usage-cache.service.js');
   const { organizationId } = job.data;
 
   try {
     // Force-refresh all usage metrics from DB into Redis
     await UsageCacheService.invalidateAll(organizationId);
-    const storageBytes = await UsageCacheService.getStorageBytes(organizationId);
+    const storageBytes =
+      await UsageCacheService.getStorageBytes(organizationId);
     await UsageCacheService.getMemberCount(organizationId);
     await UsageCacheService.getActiveProjectCount(organizationId);
 
     // Report storage usage to Stripe
-    const { UsageBillingService } = await import(
-      '../modules/organization/services/usage-billing.service.js'
+    const { UsageBillingService } =
+      await import('../modules/organization/services/usage-billing.service.js');
+    await new UsageBillingService().reportStorageUsage(
+      organizationId,
+      storageBytes,
     );
-    await new UsageBillingService().reportStorageUsage(organizationId, storageBytes);
 
-    Logger.info(`[UsageWorker] Aggregated and reported usage for org ${organizationId}`);
+    Logger.info(
+      `[UsageWorker] Aggregated and reported usage for org ${organizationId}`,
+    );
   } catch (err) {
     Logger.error(`[UsageWorker] Failed for org ${organizationId}`, err);
     throw err; // BullMQ will retry
+  }
+}
+
+async function processAutomationJob(job: Job) {
+  const { AutomationService } =
+    await import('../modules/project/services/automation.service.js');
+  const svc = new AutomationService();
+  const { triggerType, taskId, organizationId, actorUserId, oldTaskSnapshot } =
+    job.data;
+
+  try {
+    await svc.runAutomationsById(
+      triggerType,
+      taskId,
+      organizationId,
+      actorUserId,
+      oldTaskSnapshot,
+    );
+    Logger.info(
+      `[AutomationWorker] Processed trigger=${triggerType} task=${taskId} (job ${job.id})`,
+    );
+  } catch (err) {
+    Logger.error(
+      `[AutomationWorker] Failed trigger=${triggerType} task=${taskId}`,
+      err,
+    );
+    throw err;
   }
 }
 
@@ -93,12 +144,13 @@ async function processUsageAggregationJob(job: Job) {
 let emailWorker: Worker | null = null;
 let notificationWorker: Worker | null = null;
 let usageWorker: Worker | null = null;
+let automationWorker: Worker | null = null;
 
 export function startWorkers() {
   emailWorker = new Worker('email', processEmailJob, {
     connection,
     concurrency: 5,
-    limiter: { max: 10, duration: 1000 }, // Max 10 emails/sec
+    limiter: { max: 10, duration: 1000 },
   });
 
   notificationWorker = new Worker('notification', processNotificationJob, {
@@ -111,8 +163,19 @@ export function startWorkers() {
     concurrency: 3,
   });
 
-  // Error handlers
-  [emailWorker, notificationWorker, usageWorker].forEach((worker) => {
+  automationWorker = new Worker('automation', processAutomationJob, {
+    connection,
+    concurrency: 5,
+  });
+
+  const allWorkers = [
+    emailWorker,
+    notificationWorker,
+    usageWorker,
+    automationWorker,
+  ];
+
+  allWorkers.forEach((worker) => {
     worker.on('failed', (job, err) => {
       Logger.error(`[BullMQ] Job ${job?.id} in ${worker.name} failed:`, err);
     });
@@ -121,11 +184,18 @@ export function startWorkers() {
     });
   });
 
-  Logger.info('[BullMQ] All workers started (email, notification, usage-aggregation)');
+  Logger.info(
+    '[BullMQ] All workers started (email, notification, usage-aggregation, automation)',
+  );
 }
 
 export async function stopWorkers() {
-  const workers = [emailWorker, notificationWorker, usageWorker].filter(Boolean) as Worker[];
+  const workers = [
+    emailWorker,
+    notificationWorker,
+    usageWorker,
+    automationWorker,
+  ].filter(Boolean) as Worker[];
   await Promise.all(workers.map((w) => w.close()));
   Logger.info('[BullMQ] All workers stopped');
 }

@@ -2,7 +2,11 @@ import { Request, Response, NextFunction } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
 import { AppDataSource } from '../../../config/data-source.js';
 import { Plan } from '../../organization/entities/plan.entity.js';
-import { Subscription, SubscriptionStatus, SubscriptionPlan } from '../../organization/entities/subscription.entity.js';
+import {
+  Subscription,
+  SubscriptionStatus,
+  SubscriptionPlan,
+} from '../../organization/entities/subscription.entity.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { env } from '../../../config/env.js';
 import Stripe from 'stripe';
@@ -27,7 +31,11 @@ export class AdminBillingController extends BaseController {
     }
   };
 
-  createOrUpdatePlan = async (req: Request, res: Response, next: NextFunction) => {
+  createOrUpdatePlan = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
     try {
       const {
         name,
@@ -92,7 +100,11 @@ export class AdminBillingController extends BaseController {
     }
   };
 
-  overrideTenantBilling = async (req: Request, res: Response, next: NextFunction) => {
+  overrideTenantBilling = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
     try {
       const id = req.params.id as string; // Organization UUID
       const {
@@ -112,15 +124,22 @@ export class AdminBillingController extends BaseController {
       }
 
       // Update override fields
-      if (storagePolicyOverride !== undefined) sub.storagePolicyOverride = storagePolicyOverride;
-      if (maxOverageCapOverrideCents !== undefined) sub.maxOverageCapOverrideCents = maxOverageCapOverrideCents;
+      if (storagePolicyOverride !== undefined)
+        sub.storagePolicyOverride = storagePolicyOverride;
+      if (maxOverageCapOverrideCents !== undefined)
+        sub.maxOverageCapOverrideCents = maxOverageCapOverrideCents;
       if (isGraceExpired !== undefined) sub.isGraceExpired = isGraceExpired;
-      if (isResourceLocked !== undefined) sub.isResourceLocked = isResourceLocked;
+      if (isResourceLocked !== undefined)
+        sub.isResourceLocked = isResourceLocked;
       if (status !== undefined) sub.status = status;
       if (plan !== undefined) sub.plan = plan;
 
       const updated = await subRepo.save(sub);
-      return this.sendResponse(res, updated, 'Organization subscription overrides updated successfully');
+      return this.sendResponse(
+        res,
+        updated,
+        'Organization subscription overrides updated successfully',
+      );
     } catch (err) {
       next(err);
     }
@@ -131,7 +150,7 @@ export class AdminBillingController extends BaseController {
       const id = req.params.id as string; // Stripe Invoice ID or Payment Intent ID
       const { amountCents } = req.body; // Optional partial refund
 
-      let refundParams: Stripe.RefundCreateParams = {};
+      const refundParams: Stripe.RefundCreateParams = {};
       if (id.startsWith('pi_')) {
         refundParams.payment_intent = id;
       } else if (id.startsWith('ch_')) {
@@ -156,12 +175,24 @@ export class AdminBillingController extends BaseController {
     }
   };
 
-  getBillingAnalytics = async (req: Request, res: Response, next: NextFunction) => {
+  getBillingAnalytics = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
     try {
       const subRepo = AppDataSource.getRepository(Subscription);
-      
-      // Load current counts per plan
-      const planDistribution = await subRepo
+
+      // Load active subscriptions with cadence and quantity for accurate MRR
+      const activeSubs = await subRepo
+        .createQueryBuilder('sub')
+        .select(['sub.plan', 'sub.cadence', 'sub.quantity', 'sub.status'])
+        .where('sub.status IN (:...statuses)', {
+          statuses: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING],
+        })
+        .getRawMany();
+
+      const planDistributionRaw = await subRepo
         .createQueryBuilder('sub')
         .select('sub.plan', 'plan')
         .addSelect('COUNT(*)', 'count')
@@ -175,25 +206,34 @@ export class AdminBillingController extends BaseController {
         planPriceMap[p.name.toUpperCase()] = p.basePriceCents / 100;
       }
 
+      // MRR = sum of monthly-equivalent revenue per active subscription
+      // Yearly subs contribute price/12 per seat per month
       let mrr = 0;
-      for (const entry of planDistribution) {
-        const count = parseInt(entry.count || '0', 10);
-        const planName = entry.plan.toUpperCase();
-        const price = planPriceMap[planName] ?? 0;
-        mrr += count * price;
+      for (const sub of activeSubs) {
+        const planName = (sub.sub_plan || '').toUpperCase();
+        const cadence = (sub.sub_cadence || 'MONTHLY').toUpperCase();
+        const quantity = parseInt(sub.sub_quantity || '1', 10);
+        const basePrice = planPriceMap[planName] ?? 0;
+        const monthlyEquivalent =
+          cadence === 'YEARLY' ? basePrice / 12 : basePrice;
+        mrr += monthlyEquivalent * quantity;
       }
 
       const analytics = {
-        mrr,
-        arr: mrr * 12,
-        distribution: planDistribution.map((entry) => ({
+        mrr: Math.round(mrr * 100) / 100,
+        arr: Math.round(mrr * 12 * 100) / 100,
+        distribution: planDistributionRaw.map((entry) => ({
           plan: entry.plan,
           count: parseInt(entry.count || '0', 10),
         })),
         systemTime: new Date().toISOString(),
       };
 
-      return this.sendResponse(res, analytics, 'Billing analytics fetched successfully');
+      return this.sendResponse(
+        res,
+        analytics,
+        'Billing analytics fetched successfully',
+      );
     } catch (err) {
       next(err);
     }

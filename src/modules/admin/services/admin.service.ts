@@ -25,9 +25,9 @@ export class AdminService extends BaseService {
       const mrr = activeSubscriptions.reduce((acc, sub) => {
         const planPrices: Record<string, number> = {
           FREE: 0,
-          BASIC: 1.99,
-          PRO: 1.99, // Regional average for viral pricing
-          ENTERPRISE: 499,
+          STARTER: 5.0,
+          PRO: 10.0,
+          ENTERPRISE: 25.0,
         };
         return acc + (planPrices[sub.plan] || 0);
       }, 0);
@@ -70,7 +70,7 @@ export class AdminService extends BaseService {
     return this.safeExecute(async () => {
       return this.orgRepo.find({
         relations: {
-          subscription: true
+          subscription: true,
         } as any,
         order: { createdAt: 'DESC' },
       });
@@ -84,7 +84,7 @@ export class AdminService extends BaseService {
       return AppDataSource.getRepository(SupportTicket).find({
         relations: {
           user: true,
-          organization: true
+          organization: true,
         } as any,
         order: { createdAt: 'DESC' },
       });

@@ -22,7 +22,7 @@ import { ActivityService } from '../../activity/services/activity.service.js';
 
 export const MEETING_DURATION_LIMITS: Record<SubscriptionPlan, number> = {
   [SubscriptionPlan.FREE]: 30,
-  [SubscriptionPlan.BASIC]: 40,
+  [SubscriptionPlan.STARTER]: 40,
   [SubscriptionPlan.PRO]: 0,
   [SubscriptionPlan.ENTERPRISE]: 0,
 };
@@ -59,8 +59,8 @@ export class MeetingService extends BaseService {
       where: { organizationId, userId },
       relations: {
         roles: {
-          role: true
-        }
+          role: true,
+        },
       } as any,
     });
     return (
@@ -612,7 +612,7 @@ export class MeetingService extends BaseService {
       const [meetings, total] = await this.repo.findAndCount({
         where: { projectId, organizationId },
         relations: {
-          creator: true
+          creator: true,
         } as any,
         order: { createdAt: 'DESC' },
         take: limit,
@@ -627,12 +627,47 @@ export class MeetingService extends BaseService {
       const meeting = await this.repo.findOne({
         where: { id: meetingId, organizationId },
         relations: {
-          creator: true
+          creator: true,
         } as any,
       });
       if (!meeting) throw new AppError('Meeting not found', 404);
       return meeting;
     }, 'MeetingService.getById');
+  }
+
+  async inviteUser(
+    meetingId: string,
+    organizationId: string,
+    inviterId: string,
+    targetUserId: string,
+  ) {
+    return this.safeExecute(async () => {
+      const meeting = await this.repo.findOneBy({
+        id: meetingId,
+        organizationId,
+      });
+      if (!meeting) throw new AppError('Meeting not found', 404);
+      if (meeting.status !== MeetingStatus.ONGOING)
+        throw new AppError('Can only invite to an ongoing meeting', 400);
+
+      const member = await this.memberRepo.findOneBy({
+        projectId: meeting.projectId,
+        organizationId,
+        userId: targetUserId,
+      });
+      if (!member)
+        throw new AppError('User is not a member of this project', 404);
+
+      await this.notificationService.create({
+        userId: targetUserId,
+        organizationId,
+        type: NotificationType.MEETING_INVITATION,
+        message: `You've been invited to join the ongoing meeting "${meeting.title}".`,
+        data: { meetingId, projectId: meeting.projectId, isInstant: true },
+      });
+
+      return { success: true };
+    }, 'MeetingService.inviteUser');
   }
 
   private async notifyProjectMembers(
@@ -672,5 +707,66 @@ export class MeetingService extends BaseService {
         });
       }
     }
+  }
+
+  async updateActionItems(
+    meetingId: string,
+    organizationId: string,
+    actionItems: Meeting['actionItems'],
+  ) {
+    return this.safeExecute(async () => {
+      const meeting = await this.repo.findOneBy({
+        id: meetingId,
+        organizationId,
+      });
+      if (!meeting) throw new AppError('Meeting not found', 404);
+      await this.repo.update({ id: meetingId }, { actionItems });
+      return this.repo.findOneBy({ id: meetingId });
+    }, 'MeetingService.updateActionItems');
+  }
+
+  /** Convert a meeting action item into a real Task in the same project */
+  async convertActionItemToTask(
+    meetingId: string,
+    itemId: string,
+    organizationId: string,
+    createdBy: string,
+  ) {
+    return this.safeExecute(async () => {
+      const meeting = await this.repo.findOneBy({
+        id: meetingId,
+        organizationId,
+      });
+      if (!meeting) throw new AppError('Meeting not found', 404);
+
+      const item = meeting.actionItems.find((i) => i.id === itemId);
+      if (!item) throw new AppError('Action item not found', 404);
+      if (item.taskId)
+        throw new AppError('Action item already converted to a task', 409);
+
+      const { Task } = await import('../entities/task.entity.js');
+      const taskRepo = AppDataSource.getRepository(Task);
+
+      const task = taskRepo.create({
+        name: item.text,
+        projectId: meeting.projectId,
+        organizationId,
+        createdBy,
+        assigneeId: item.assigneeId,
+        dueDate: item.dueDate ? new Date(item.dueDate) : undefined,
+        status: 'TODO' as any,
+        priority: 'MEDIUM' as any,
+      });
+      const savedTask = await taskRepo.save(task);
+
+      // Link action item → task
+      item.taskId = savedTask.id;
+      await this.repo.update(
+        { id: meetingId },
+        { actionItems: meeting.actionItems },
+      );
+
+      return savedTask;
+    }, 'MeetingService.convertActionItemToTask');
   }
 }

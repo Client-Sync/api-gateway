@@ -7,7 +7,11 @@ import { UserRole } from '../entities/user-role.entity.js';
 import { Role } from '../entities/role.entity.js';
 import { Organization } from '../entities/organization.entity.js';
 import { OrganizationMember } from '../entities/organization-member.entity.js';
-import { Subscription, SubscriptionPlan, SubscriptionStatus } from '../entities/subscription.entity.js';
+import {
+  Subscription,
+  SubscriptionPlan,
+  SubscriptionStatus,
+} from '../entities/subscription.entity.js';
 import { UsageCacheService } from '../../../common/services/usage-cache.service.js';
 
 export class OrganizationService extends BaseService {
@@ -68,7 +72,6 @@ export class OrganizationService extends BaseService {
       });
     }, 'OrganizationService.createOrganization');
 
-
   getUserOrganizations = (userId: string) =>
     this.safeExecute(async () => {
       return this.orgRepo.findUserOrgs(userId);
@@ -91,6 +94,12 @@ export class OrganizationService extends BaseService {
       description?: string | null;
       logoUrl?: string;
       themeColor?: string;
+      companyEmail?: string;
+      websiteUrl?: string;
+      companyAddress?: string;
+      taxId?: string;
+      timezone?: string;
+      currency?: string;
     },
   ) =>
     this.safeExecute(async () => {
@@ -171,12 +180,19 @@ export class OrganizationService extends BaseService {
       try {
         const memberRepo = AppDataSource.getRepository(OrganizationMember);
         const currentSeats = await memberRepo.count({
-          where: { organizationId, deletedAt: undefined } as any,
+          where: { organizationId },
         });
-        const { UsageBillingService } = await import('./usage-billing.service.js');
-        await new UsageBillingService().reportSeatUsage(organizationId, currentSeats);
+        const { UsageBillingService } =
+          await import('./usage-billing.service.js');
+        await new UsageBillingService().reportSeatUsage(
+          organizationId,
+          currentSeats,
+        );
       } catch (err) {
-        this.logger.error(`Failed to report seat usage for org ${organizationId}:`, err);
+        this.logger.error(
+          `Failed to report seat usage for org ${organizationId}:`,
+          err,
+        );
       }
 
       return member;
@@ -244,7 +260,7 @@ export class OrganizationService extends BaseService {
               role: { name: 'Owner' },
             },
             relations: {
-              role: true
+              role: true,
             } as any,
           });
           if (owners <= 1) {
@@ -293,8 +309,8 @@ export class OrganizationService extends BaseService {
             role: { name: 'Owner' },
           },
           relations: {
-              role: true
-            } as any,
+            role: true,
+          } as any,
         });
         if (owners <= 1) {
           throw new AppError(
@@ -318,31 +334,91 @@ export class OrganizationService extends BaseService {
       try {
         const memberRepo = AppDataSource.getRepository(OrganizationMember);
         const currentSeats = await memberRepo.count({
-          where: { organizationId: member.organizationId, deletedAt: undefined } as any,
+          where: { organizationId: member.organizationId },
         });
-        const { UsageBillingService } = await import('./usage-billing.service.js');
-        await new UsageBillingService().reportSeatUsage(member.organizationId, currentSeats);
+        const { UsageBillingService } =
+          await import('./usage-billing.service.js');
+        await new UsageBillingService().reportSeatUsage(
+          member.organizationId,
+          currentSeats,
+        );
       } catch (err) {
-        this.logger.error(`Failed to report seat usage for org ${member.organizationId}:`, err);
+        this.logger.error(
+          `Failed to report seat usage for org ${member.organizationId}:`,
+          err,
+        );
       }
     }, 'OrganizationService.removeMember');
 
-  transferOwnership = (organizationId: string, targetMemberId: string, currentUserId: string) =>
+  updateMemberStatus = (
+    organizationId: string,
+    memberId: string,
+    status: 'ACTIVE' | 'SUSPENDED',
+    actorUserId: string,
+  ) =>
     this.safeExecute(async () => {
-      const currentMember = await AppDataSource.getRepository(OrganizationMember).findOne({
+      const memberRepo = AppDataSource.getRepository(OrganizationMember);
+      const member = await memberRepo.findOne({
+        where: { id: memberId, organizationId },
+        relations: { roles: { role: true } } as any,
+      });
+
+      if (!member) throw new AppError('Member not found', 404);
+
+      // Prevent self-suspension
+      if (member.userId === actorUserId) {
+        throw new AppError('You cannot change your own member status', 400);
+      }
+
+      // Prevent suspending the last active Owner
+      if (status === 'SUSPENDED') {
+        const isOwner = member.roles?.some(
+          (ur: any) => ur.role?.name === 'Owner',
+        );
+        if (isOwner) {
+          const activeOwners = await memberRepo.count({
+            where: { organizationId, status: 'ACTIVE' as any },
+          });
+          if (activeOwners <= 1) {
+            throw new AppError('Cannot suspend the last active owner', 400);
+          }
+        }
+      }
+
+      await memberRepo.update({ id: memberId }, { status: status as any });
+      this.logger.info(
+        `Member status updated: member=${memberId} status=${status} by=${actorUserId}`,
+      );
+      return memberRepo.findOne({ where: { id: memberId } });
+    }, 'OrganizationService.updateMemberStatus');
+
+  transferOwnership = (
+    organizationId: string,
+    targetMemberId: string,
+    currentUserId: string,
+  ) =>
+    this.safeExecute(async () => {
+      const currentMember = await AppDataSource.getRepository(
+        OrganizationMember,
+      ).findOne({
         where: { organizationId, userId: currentUserId },
         relations: {
           roles: {
-            role: true
-          }
+            role: true,
+          },
         } as any,
       });
       if (!currentMember) {
         throw new AppError('Membership not found', 404);
       }
-      const currentIsOwner = currentMember.roles.some((r) => r.role.name === 'Owner');
+      const currentIsOwner = currentMember.roles.some(
+        (r) => r.role.name === 'Owner',
+      );
       if (!currentIsOwner) {
-        throw new AppError('Access denied. Only the Owner can transfer ownership.', 403);
+        throw new AppError(
+          'Access denied. Only the Owner can transfer ownership.',
+          403,
+        );
       }
 
       const targetMember = await this.orgRepo.findMemberById(targetMemberId);
@@ -350,7 +426,10 @@ export class OrganizationService extends BaseService {
         throw new AppError('Target member not found', 404);
       }
       if (targetMember.organizationId !== organizationId) {
-        throw new AppError('Target member belongs to another organization', 400);
+        throw new AppError(
+          'Target member belongs to another organization',
+          400,
+        );
       }
 
       const ownerRole = await AppDataSource.getRepository(Role).findOne({
@@ -361,7 +440,10 @@ export class OrganizationService extends BaseService {
       });
 
       if (!ownerRole || !adminRole) {
-        throw new AppError('Required organization roles (Owner/Admin) are missing', 500);
+        throw new AppError(
+          'Required organization roles (Owner/Admin) are missing',
+          500,
+        );
       }
 
       await AppDataSource.transaction(async (manager) => {
@@ -391,7 +473,9 @@ export class OrganizationService extends BaseService {
         }
       });
 
-      this.logger.info(`Ownership transferred: org=${organizationId} currentOwner=${currentUserId} newOwner=${targetMember.userId}`);
+      this.logger.info(
+        `Ownership transferred: org=${organizationId} currentOwner=${currentUserId} newOwner=${targetMember.userId}`,
+      );
     }, 'OrganizationService.transferOwnership');
 
   getOrganizationBySlug = (slug: string) =>

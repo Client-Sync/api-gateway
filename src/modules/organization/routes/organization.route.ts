@@ -154,6 +154,24 @@ router.delete(
   controller.removeMember.bind(controller),
 );
 
+// Effective permissions for any member (admins only)
+router.get(
+  '/:id/members/:memberId/permissions',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('members:manage'),
+  controller.getMemberPermissions.bind(controller),
+);
+
+// Suspend/reactivate — preserves history, revokes access
+router.patch(
+  '/:id/members/:memberId/status',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('members:manage'),
+  controller.updateMemberStatus.bind(controller),
+);
+
 router.get(
   '/:id/invitations',
   AuthMiddleware.authenticate,
@@ -193,6 +211,94 @@ router.post(
   '/invitations/accept',
   AuthMiddleware.authenticate,
   invitationController.accept.bind(invitationController),
+);
+
+// Security policy (MFA enforcement, IP allow-list, session timeout)
+// SCIM token management (Enterprise only)
+router.post(
+  '/:id/scim/token',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:update'),
+  async (req, res, next) => {
+    try {
+      const crypto = await import('crypto');
+      const { AppDataSource } = await import('../../../config/data-source.js');
+      const { ScimToken } = await import('../entities/scim-token.entity.js');
+
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto
+        .createHash('sha256')
+        .update(rawToken)
+        .digest('hex');
+
+      const repo = AppDataSource.getRepository(ScimToken);
+      // Deactivate existing tokens
+      await repo.update(
+        { organizationId: req.params.id as string },
+        { isActive: false },
+      );
+
+      const scimToken = repo.create({
+        organizationId: req.params.id as string,
+        tokenHash,
+        isActive: true,
+      });
+      await repo.save(scimToken);
+
+      // Return raw token only once — not stored, cannot be recovered
+      return res.json({
+        success: true,
+        data: {
+          token: rawToken,
+          scimUrl: `${process.env.API_URL || 'https://your-api.com'}/scim/v2`,
+          note: 'Store this token securely. It will not be shown again.',
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.delete(
+  '/:id/scim/token',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:update'),
+  async (req, res, next) => {
+    try {
+      const { AppDataSource } = await import('../../../config/data-source.js');
+      const { ScimToken } = await import('../entities/scim-token.entity.js');
+      await AppDataSource.getRepository(ScimToken).update(
+        { organizationId: req.params.id as string },
+        { isActive: false },
+      );
+      return res.json({
+        success: true,
+        data: null,
+        message: 'SCIM token revoked',
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.get(
+  '/:id/policy',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:read'),
+  controller.getPolicy.bind(controller),
+);
+
+router.patch(
+  '/:id/policy',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('organizations:update'),
+  controller.updatePolicy.bind(controller),
 );
 
 router.get(

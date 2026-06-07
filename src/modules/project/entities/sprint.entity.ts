@@ -35,6 +35,18 @@ export class Sprint extends BaseEntity {
   })
   status!: SprintStatus;
 
+  @Column({ type: 'text', nullable: true })
+  goal?: string;
+
+  @Column({ name: 'planned_points', type: 'int', default: 0 })
+  plannedPoints!: number;
+
+  @Column({ name: 'completed_points', type: 'int', default: 0 })
+  completedPoints!: number;
+
+  @Column({ type: 'text', nullable: true })
+  retrospective?: string;
+
   @Column({ name: 'project_id', type: 'uuid' })
   projectId!: string;
 

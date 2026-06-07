@@ -1,6 +1,6 @@
 import { AppDataSource } from '../../../config/data-source.js';
 import { Task, TaskStatus } from '../entities/task.entity.js';
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import { BaseService } from '../../../common/base/base.service.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
 import { NotificationService } from '../../activity/services/notification.service.js';
@@ -170,10 +170,10 @@ export class TaskService extends BaseService {
       relations: {
         assignee: true,
         subtasks: {
-          assignee: true
+          assignee: true,
         },
         parentTask: true,
-        project: true
+        project: true,
       } as any,
     });
     if (!task) throw new Error('Task not found');
@@ -243,13 +243,20 @@ export class TaskService extends BaseService {
     const project = await projectRepo.findOne({
       where: { id: projectId, organization: { slug } },
       relations: {
-        organization: true
+        organization: true,
       } as any,
     });
     if (!project) return [];
     const tasks = await this.repo.find({
       where: { projectId, organizationId: project.organizationId },
-      select: ['id', 'name', 'description', 'status', 'dueDate', 'createdAt'] as any,
+      select: [
+        'id',
+        'name',
+        'description',
+        'status',
+        'dueDate',
+        'createdAt',
+      ] as any,
       order: { createdAt: 'DESC' },
     });
     return tasks.map((task) => ({
@@ -262,6 +269,25 @@ export class TaskService extends BaseService {
 
   async createTask(data: any) {
     return this.safeExecute(async () => {
+      // If a teamId is provided, expand it to all team member userIds
+      if (data.teamId) {
+        const { Team } =
+          await import('../../organization/entities/team.entity.js');
+        const team = await AppDataSource.getRepository(Team).findOne({
+          where: { id: data.teamId, organizationId: data.organizationId },
+          relations: { members: { user: true } } as any,
+        });
+        if (team?.members?.length) {
+          const teamUserIds = team.members
+            .map((m: any) => m.userId ?? m.user?.id)
+            .filter(Boolean);
+          data.assigneeIds = Array.from(
+            new Set([...(data.assigneeIds ?? []), ...teamUserIds]),
+          );
+        }
+        delete data.teamId;
+      }
+
       // Sanitize empty-string UUID fields to null to prevent PostgreSQL cast errors
       const uuidFields = [
         'assigneeId',
@@ -619,7 +645,7 @@ export class TaskService extends BaseService {
       const updated = await this.repo.findOne({
         where: { id, organizationId },
         relations: {
-          assignee: true
+          assignee: true,
         } as any,
       });
       if (updated?.description) {
@@ -849,7 +875,7 @@ export class TaskService extends BaseService {
       const tasks = await this.repo.find({
         where: { projectId, organizationId },
         relations: {
-          assignee: true
+          assignee: true,
         } as any,
         order: { taskNumber: 'ASC' },
       });
@@ -862,7 +888,7 @@ export class TaskService extends BaseService {
       const customFields = (await customFieldRepo.find({
         where: [
           { projectId, organizationId },
-          { projectId: undefined, organizationId },
+          { projectId: IsNull(), organizationId },
         ],
         order: { name: 'ASC' },
       })) as any[];

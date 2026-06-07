@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { AppDataSource } from '../../../config/data-source.js';
 import { ActivityLog } from '../entities/activity-log.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
-import { getIO } from '../../../config/socket.js';
+import { emitToProject, emitToOrg } from '../../../config/socket.js';
 import { env } from '../../../config/env.js';
 
 export interface LogParams {
@@ -74,52 +74,88 @@ export class ActivityService extends BaseService {
           ? maskSensitiveData(params.afterState)
           : undefined;
 
-        // Cryptographic log chaining
-        const lastLog = await this.repo.findOne({
-          where: { organizationId: params.organizationId },
-          order: { createdAt: 'DESC' },
+        // Cryptographic log chaining — use a DB-level advisory lock keyed by
+        // orgId to prevent concurrent writes from branching the hash chain.
+        let saved: ActivityLog;
+        await AppDataSource.transaction(async (em) => {
+          // PostgreSQL advisory lock: ensures only one writer computes the chain
+          // for this org at a time. The lock is released at end of transaction.
+          const lockKey = Buffer.from(
+            params.organizationId.replace(/-/g, '').slice(0, 16),
+            'hex',
+          ).readBigInt64BE();
+          await em.query(`SELECT pg_advisory_xact_lock($1)`, [
+            lockKey.toString(),
+          ]);
+
+          const lastLog = await em.findOne(ActivityLog, {
+            where: { organizationId: params.organizationId },
+            order: { createdAt: 'DESC' },
+          });
+
+          const prevHash =
+            lastLog?.logHash ||
+            '0000000000000000000000000000000000000000000000000000000000000000';
+
+          const hashPayload = [
+            params.action,
+            params.resourceType,
+            params.resourceId || '',
+            params.userId || '',
+            params.ipAddress || '',
+            params.userAgent || '',
+            JSON.stringify(maskedMetadata || ''),
+            prevHash,
+          ].join('|');
+
+          const logHash = crypto
+            .createHmac(
+              'sha256',
+              env.encryptionSecret || 'default_audit_log_secret_key',
+            )
+            .update(hashPayload)
+            .digest('hex');
+
+          const entry = em.create(ActivityLog, {
+            ...params,
+            metadata: maskedMetadata,
+            beforeState: maskedBefore,
+            afterState: maskedAfter,
+            status: params.status || 'SUCCESS',
+            logHash,
+          });
+
+          saved = await em.save(entry);
         });
 
-        const prevHash =
-          lastLog?.logHash ||
-          '0000000000000000000000000000000000000000000000000000000000000000';
+        // Route to the narrowest applicable room to minimise fan-out.
+        // Project-scoped resource types go to the project room (only users
+        // who are viewing that project receive the event).
+        // Org-scoped types (billing, members, roles, auth) go to the org room.
+        const projectScopedTypes = new Set([
+          'TASK',
+          'COMMENT',
+          'SPRINT',
+          'MEETING',
+          'FILE',
+          'LABEL',
+          'CHECKLIST',
+          'TIME_ENTRY',
+          'CUSTOM_FIELD',
+          'AUTOMATION',
+        ]);
 
-        const hashPayload = [
-          params.action,
-          params.resourceType,
-          params.resourceId || '',
-          params.userId || '',
-          params.ipAddress || '',
-          params.userAgent || '',
-          JSON.stringify(maskedMetadata || ''),
-          prevHash,
-        ].join('|');
+        const projectId = params.metadata?.projectId as string | undefined;
 
-        const logHash = crypto
-          .createHmac(
-            'sha256',
-            env.encryptionSecret || 'default_audit_log_secret_key',
-          )
-          .update(hashPayload)
-          .digest('hex');
-
-        const entry = this.repo.create({
-          ...params,
-          metadata: maskedMetadata,
-          beforeState: maskedBefore,
-          afterState: maskedAfter,
-          status: params.status || 'SUCCESS',
-          logHash,
-        });
-
-        const saved = await this.repo.save(entry);
-
-        try {
-          const io = getIO();
-          io.to(`org:${params.organizationId}`).emit('activity:new', saved);
-        } catch (ioErr) {
-          this.logger.debug('Socket emission skipped: io not initialized');
+        if (projectId && projectScopedTypes.has(params.resourceType)) {
+          emitToProject(projectId, 'activity:new', saved!);
+        } else {
+          emitToOrg(params.organizationId, 'activity:new', saved!);
         }
+
+        // Always send a lightweight stats-dirty signal to the org room so the
+        // dashboard can debounce-refresh its aggregated counters.
+        emitToOrg(params.organizationId, 'org:stats_dirty', null);
       } catch (err) {
         this.logger.error('Failed to save activity log in background', err);
       }
@@ -130,7 +166,7 @@ export class ActivityService extends BaseService {
     return this.repo.find({
       where: { organizationId },
       relations: {
-        user: true
+        user: true,
       } as any,
       order: { createdAt: 'DESC' },
       take: limit,
@@ -147,6 +183,8 @@ export class ActivityService extends BaseService {
       userId?: string;
       search?: string;
       ipAddress?: string;
+      startDate?: Date;
+      endDate?: Date;
     } = {},
   ) {
     const {
@@ -157,6 +195,8 @@ export class ActivityService extends BaseService {
       userId,
       search,
       ipAddress,
+      startDate,
+      endDate,
     } = options;
     const skip = (page - 1) * limit;
 
@@ -185,6 +225,12 @@ export class ActivityService extends BaseService {
         '(log.action ILIKE :search OR log.resourceType ILIKE :search OR log.metadata::text ILIKE :search)',
         { search: `%${search}%` },
       );
+    }
+    if (startDate) {
+      qb.andWhere('log.createdAt >= :startDate', { startDate });
+    }
+    if (endDate) {
+      qb.andWhere('log.createdAt <= :endDate', { endDate });
     }
 
     const [data, total] = await qb.getManyAndCount();

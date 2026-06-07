@@ -108,7 +108,7 @@ export class SprintService extends BaseService {
         } else {
           // Move to backlog
           for (const task of tasksToMove) {
-            task.sprintId = undefined; // null/undefined in TypeORM sets to null
+            (task as any).sprintId = null; // null in TypeORM sets to null
           }
         }
         await this.taskRepo.save(tasksToMove);

@@ -6,6 +6,7 @@ import {
 import { CustomFieldValue } from '../entities/custom-field-value.entity.js';
 import { Task } from '../entities/task.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
+import { IsNull } from 'typeorm';
 
 export class CustomFieldService extends BaseService {
   private fieldRepo = AppDataSource.getRepository(CustomField);
@@ -16,7 +17,7 @@ export class CustomFieldService extends BaseService {
     return this.fieldRepo.find({
       where: [
         { projectId, organizationId },
-        { projectId: undefined, organizationId },
+        { projectId: IsNull(), organizationId },
       ],
       order: { name: 'ASC' },
     });
@@ -73,7 +74,7 @@ export class CustomFieldService extends BaseService {
     return this.valueRepo.find({
       where: { taskId, organizationId },
       relations: {
-        customField: true
+        customField: true,
       } as any,
     });
   }
@@ -95,7 +96,7 @@ export class CustomFieldService extends BaseService {
         const field = await this.fieldRepo.findOne({
           where: [
             { id: customFieldId, projectId: task.projectId, organizationId },
-            { id: customFieldId, projectId: undefined, organizationId },
+            { id: customFieldId, projectId: IsNull(), organizationId },
           ],
         });
 

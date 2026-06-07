@@ -14,6 +14,7 @@ import { FileController } from '../controllers/file.controller.js';
 import { LabelController } from '../controllers/label.controller.js';
 import { ProjectMemberController } from '../controllers/project-member.controller.js';
 import { ProjectTemplateController } from '../controllers/project-template.controller.js';
+import { ProjectPermissionController } from '../controllers/project-permission.controller.js';
 import { ProjectController } from '../controllers/project.controller.js';
 import { SavedViewController } from '../controllers/saved-view.controller.js';
 import { SearchController } from '../controllers/search.controller.js';
@@ -31,7 +32,10 @@ import {
   createProjectSchema,
   updateProjectSchema,
 } from '../validation/project.validation.js';
-import { createTaskSchema, updateTaskSchema } from '../validation/task.validation.js';
+import {
+  createTaskSchema,
+  updateTaskSchema,
+} from '../validation/task.validation.js';
 import { createInvoiceSchema } from '../validation/invoice.validation.js';
 import {
   createWorkflowStatusSchema,
@@ -72,6 +76,7 @@ const automationController = new AutomationController();
 const checklistController = new ChecklistController();
 const savedViewController = new SavedViewController();
 const templateController = new ProjectTemplateController();
+const projectPermissionController = new ProjectPermissionController();
 
 const ganttController = Container.resolve(GanttController);
 const workflowStatusController = Container.resolve(WorkflowStatusController);
@@ -732,6 +737,33 @@ router.delete(
   memberController.leave,
 );
 
+// ── Project-level permission overrides ───────────────────────────────────────
+// Only org Admins/Owners can manage project-level overrides.
+
+router.get(
+  '/:orgId/projects/:projectId/permissions',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrg,
+  AuthMiddleware.authorize('projects:manage'),
+  projectPermissionController.list,
+);
+
+router.put(
+  '/:orgId/projects/:projectId/permissions/:memberId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrg,
+  AuthMiddleware.authorize('projects:manage'),
+  projectPermissionController.upsert,
+);
+
+router.delete(
+  '/:orgId/projects/:projectId/permissions/:memberId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrg,
+  AuthMiddleware.authorize('projects:manage'),
+  projectPermissionController.remove,
+);
+
 router.post(
   '/:orgId/projects/:projectId/star',
   AuthMiddleware.authenticate,
@@ -818,6 +850,17 @@ router.post(
   meetingController.leave,
 );
 
+router.post(
+  '/:orgId/projects/:projectId/meetings/:meetingId/invite',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.requireFeature('meetings'),
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('meetings:update'),
+  meetingController.invite,
+);
+
 router.delete(
   '/:orgId/projects/:projectId/meetings/:meetingId',
   AuthMiddleware.authenticate,
@@ -849,6 +892,39 @@ router.post(
   AuthMiddleware.requireProjectAccess,
   AuthMiddleware.authorize('meetings:update'),
   meetingController.stopRecording,
+);
+
+// iCal export — public-ish (authenticated, no feature gate — convenience feature)
+router.get(
+  '/:orgId/projects/:projectId/meetings/:meetingId/ical',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrg,
+  AuthMiddleware.requireProjectAccess,
+  meetingController.exportIcal,
+);
+
+// Action items CRUD
+router.patch(
+  '/:orgId/projects/:projectId/meetings/:meetingId/action-items',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrg,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.requireFeature('meetings'),
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('meetings:update'),
+  meetingController.updateActionItems,
+);
+
+// Convert action item → task
+router.post(
+  '/:orgId/projects/:projectId/meetings/:meetingId/action-items/:itemId/convert',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrg,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.requireFeature('meetings'),
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('tasks:create'),
+  meetingController.convertActionItemToTask,
 );
 
 // ── Sprints ──

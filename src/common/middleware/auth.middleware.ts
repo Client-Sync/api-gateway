@@ -1,12 +1,13 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { IsNull } from 'typeorm';
+import { AppDataSource } from '../../config/data-source.js';
+import { env } from '../../config/env.js';
+import { redis } from '../../config/redis.js';
+import { OrganizationMember } from '../../modules/organization/entities/organization-member.entity.js';
 import { AppError } from '../exceptions/app-error.js';
 import { Logger } from '../logger/logger.js';
-import { env } from '../../config/env.js';
-import { AppDataSource } from '../../config/data-source.js';
-import { OrganizationMember } from '../../modules/organization/entities/organization-member.entity.js';
-import { redis } from '../../config/redis.js';
+import { getAccessTokenFromRequest } from '../utils/auth-cookies.js';
 
 interface JwtPayload {
   id: string;
@@ -15,11 +16,13 @@ interface JwtPayload {
   isSuperAdmin: boolean;
 }
 
-// Fix #15: Redis-backed membership cache (distributed across instances)
 const CACHE_TTL_SECONDS = 10;
 const CACHE_PREFIX = 'membership:';
 
-async function getCachedMembership(userId: string, orgId: string): Promise<any | null> {
+async function getCachedMembership(
+  userId: string,
+  orgId: string,
+): Promise<any | null> {
   try {
     const raw = await redis.get(`${CACHE_PREFIX}${userId}:${orgId}`);
     return raw ? JSON.parse(raw) : null;
@@ -28,7 +31,11 @@ async function getCachedMembership(userId: string, orgId: string): Promise<any |
   }
 }
 
-async function setCachedMembership(userId: string, orgId: string, membership: any): Promise<void> {
+async function setCachedMembership(
+  userId: string,
+  orgId: string,
+  membership: any,
+): Promise<void> {
   try {
     await redis.set(
       `${CACHE_PREFIX}${userId}:${orgId}`,
@@ -36,9 +43,7 @@ async function setCachedMembership(userId: string, orgId: string, membership: an
       'EX',
       CACHE_TTL_SECONDS,
     );
-  } catch {
-    // Non-critical — continue without cache
-  }
+  } catch {}
 }
 
 export class AuthMiddleware {
@@ -48,13 +53,14 @@ export class AuthMiddleware {
     next: NextFunction,
   ) => {
     try {
-      const authHeader = req.headers.authorization;
+      const token = getAccessTokenFromRequest({
+        cookies: (req as any).cookies,
+        headers: req.headers as any,
+      });
 
-      if (!authHeader?.startsWith('Bearer ')) {
+      if (!token) {
         throw new AppError('Authentication required', 401);
       }
-
-      const token = authHeader.split(' ')[1];
 
       const decoded = jwt.verify(token, env.jwt.accessSecret) as JwtPayload;
 
@@ -96,7 +102,8 @@ export class AuthMiddleware {
       }
 
       if (req.method !== 'GET') {
-        const { Subscription } = await import('../../modules/organization/entities/subscription.entity.js');
+        const { Subscription } =
+          await import('../../modules/organization/entities/subscription.entity.js');
         const sub = await AppDataSource.getRepository(Subscription).findOne({
           where: { organizationId: orgId },
         });
@@ -125,14 +132,21 @@ export class AuthMiddleware {
         relations: {
           roles: {
             role: {
-              permissions: true
-            }
-          }
+              permissions: true,
+            },
+          },
         } as any,
       });
 
       if (!membership) {
         throw new AppError('You are not a member of this organization', 403);
+      }
+
+      if (membership.status === 'SUSPENDED') {
+        throw new AppError(
+          'Your account has been suspended in this organization. Contact your admin.',
+          403,
+        );
       }
 
       const roleNames = membership.roles.map((ur) => ur.role.name);
@@ -179,7 +193,8 @@ export class AuthMiddleware {
       }
 
       if (req.method !== 'GET') {
-        const { Subscription } = await import('../../modules/organization/entities/subscription.entity.js');
+        const { Subscription } =
+          await import('../../modules/organization/entities/subscription.entity.js');
         const sub = await AppDataSource.getRepository(Subscription).findOne({
           where: { organizationId: orgId },
         });
@@ -208,9 +223,9 @@ export class AuthMiddleware {
         relations: {
           roles: {
             role: {
-              permissions: true
-            }
-          }
+              permissions: true,
+            },
+          },
         } as any,
       });
 
@@ -245,34 +260,54 @@ export class AuthMiddleware {
 
   static authorize = (
     requiredPermission: string,
-    options: { checkOwnership?: boolean } = {},
+    _options: { checkOwnership?: boolean } = {},
   ) => {
-    return (req: Request, _res: Response, next: NextFunction) => {
-      if (req.user?.isSuperAdmin) {
-        return next();
-      }
+    return async (req: Request, _res: Response, next: NextFunction) => {
+      try {
+        if (req.user?.isSuperAdmin) return next();
 
-      if (!req.membership) {
-        return next(new AppError('Organization context required', 403));
-      }
+        if (!req.membership) {
+          return next(new AppError('Organization context required', 403));
+        }
 
-      const { permissions } = req.membership;
+        let effectivePermissions = req.membership.permissions;
 
-      const hasPerm = import('../../config/permissions.js').then(
-        ({ evaluatePermissions }) => {
-          if (!evaluatePermissions(permissions, requiredPermission)) {
-            Logger.warn(
-              `Permission denied: user=${req.user?.id} required=${requiredPermission}`,
-            );
-            throw new AppError(
+        const projectId =
+          (req.params.projectId as string | undefined) ||
+          (req.headers['x-project-id'] as string | undefined);
+
+        if (projectId && req.membership.id) {
+          try {
+            const { ProjectPermissionService } =
+              await import('../../modules/project/services/project-permission.service.js');
+            effectivePermissions =
+              await new ProjectPermissionService().resolveEffective(
+                req.membership.id,
+                projectId,
+                effectivePermissions,
+              );
+          } catch {}
+        }
+
+        const { evaluatePermissions } =
+          await import('../../config/permissions.js');
+
+        if (!evaluatePermissions(effectivePermissions, requiredPermission)) {
+          Logger.warn(
+            `Permission denied: user=${req.user?.id} required=${requiredPermission} project=${projectId ?? 'none'}`,
+          );
+          return next(
+            new AppError(
               `Insufficient permissions. Required: ${requiredPermission}`,
               403,
-            );
-          }
-        },
-      );
+            ),
+          );
+        }
 
-      hasPerm.then(() => next()).catch((err) => next(err));
+        next();
+      } catch (err) {
+        next(err);
+      }
     };
   };
 

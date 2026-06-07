@@ -9,9 +9,12 @@ export class AnalyticsController extends BaseController {
 
   getStats = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const { startDate, endDate } = req.query;
       const stats = await this.service.getDashboardStats(
-        (req.organizationId as string),
+        req.organizationId as string,
         req.user?.id,
+        startDate ? new Date(startDate as string) : undefined,
+        endDate ? new Date(endDate as string) : undefined,
       );
       return this.sendResponse(res, stats, 'Analytics retrieved successfully');
     } catch (err) {
