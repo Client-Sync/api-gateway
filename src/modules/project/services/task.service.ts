@@ -135,7 +135,7 @@ export class TaskService extends BaseService {
     if (allAssigneeIds.length > 0) {
       const users = await this.userRepo.find({
         where: { id: In(allAssigneeIds) },
-        select: ['id', 'name', 'email', 'avatarUrl'] as any,
+        select: { id: true, name: true, email: true, avatarUrl: true },
       });
       usersMap = users.reduce(
         (acc, user) => {
@@ -206,7 +206,7 @@ export class TaskService extends BaseService {
     if (allIds.length > 0) {
       const users = await this.userRepo.find({
         where: { id: In(allIds) },
-        select: ['id', 'name', 'email', 'avatarUrl'] as any,
+        select: { id: true, name: true, email: true, avatarUrl: true },
       });
       const usersMap = users.reduce(
         (acc, u) => {
@@ -249,14 +249,14 @@ export class TaskService extends BaseService {
     if (!project) return [];
     const tasks = await this.repo.find({
       where: { projectId, organizationId: project.organizationId },
-      select: [
-        'id',
-        'name',
-        'description',
-        'status',
-        'dueDate',
-        'createdAt',
-      ] as any,
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        status: true,
+        dueDate: true,
+        createdAt: true,
+      },
       order: { createdAt: 'DESC' },
     });
     return tasks.map((task) => ({
