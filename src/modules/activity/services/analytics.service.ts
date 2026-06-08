@@ -72,6 +72,8 @@ export class AnalyticsService extends BaseService {
       recentActivity,
       subscription,
       allProjects,
+      taskStatusRows,
+      taskPriorityRows,
     ] = await Promise.all([
       this.projectRepo.count({ where: { organizationId, isArchived: false } }),
       this.memberRepo.count({ where: { organizationId, deletedAt: IsNull() } }),
@@ -109,6 +111,20 @@ export class AnalyticsService extends BaseService {
       }),
       this.subRepo.findOne({ where: { organizationId } }),
       this.projectRepo.find({ where: { organizationId, isArchived: false } }),
+      // Real per-status task counts
+      AppDataSource.query(
+        `SELECT status, COUNT(*)::int AS count FROM tasks
+         WHERE organization_id = $1 AND is_archived = false
+         GROUP BY status`,
+        [organizationId],
+      ) as Promise<Array<{ status: string; count: number }>>,
+      // Real per-priority task counts
+      AppDataSource.query(
+        `SELECT priority, COUNT(*)::int AS count FROM tasks
+         WHERE organization_id = $1 AND is_archived = false
+         GROUP BY priority`,
+        [organizationId],
+      ) as Promise<Array<{ priority: string; count: number }>>,
     ]);
 
     // Calculate status breakdown for projects
@@ -268,6 +284,17 @@ export class AnalyticsService extends BaseService {
       );
     }
 
+    // Convert task status/priority rows to plain objects
+    const taskStatusBreakdown: Record<string, number> = {};
+    for (const row of taskStatusRows) {
+      taskStatusBreakdown[row.status] = Number(row.count);
+    }
+
+    const taskPriorityBreakdown: Record<string, number> = {};
+    for (const row of taskPriorityRows) {
+      taskPriorityBreakdown[row.priority] = Number(row.count);
+    }
+
     const result = {
       projectCount,
       memberCount,
@@ -275,6 +302,8 @@ export class AnalyticsService extends BaseService {
       completedTasksCount,
       activeMeetingsCount,
       statusBreakdown,
+      taskStatusBreakdown,
+      taskPriorityBreakdown,
       recentActivity,
       userTasks,
       activeMeetings,
