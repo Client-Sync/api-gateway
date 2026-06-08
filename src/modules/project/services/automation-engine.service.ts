@@ -50,7 +50,6 @@ export class AutomationEngineService {
         `[AutomationEngine] Running ${automations.length} automations for trigger "${triggerType}" on task ${task.id}`,
       );
 
-      // Build context changes
       const changes: Record<string, { from: any; to: any }> = {};
       if (oldTask) {
         changes.status = { from: oldTask.status, to: task.status };
@@ -195,7 +194,6 @@ export class AutomationEngineService {
               `[AutomationEngine] Executed automation "${auto.name}" (${auto.id})`,
             );
 
-            // Persist a run log entry for this automation
             try {
               await AppDataSource.query(
                 `INSERT INTO automation_runs (id, automation_id, task_id, organization_id, triggered_by, actions_run, status, run_at)
@@ -243,11 +241,6 @@ export class AutomationEngineService {
     }
   }
 
-  /**
-   * Run all TASK_CREATED automations across the organization (not scoped to a
-   * single project) for a newly created task.  Called from TaskService after
-   * the task has been persisted.
-   */
   async runCreatedAutomations(
     task: any,
     organizationId: string,
@@ -358,7 +351,6 @@ export class AutomationEngineService {
             `[AutomationEngine] runCreatedAutomations: executed automation "${auto.name}" (${auto.id})`,
           );
 
-          // Persist run log
           try {
             await AppDataSource.query(
               `INSERT INTO automation_runs (id, automation_id, task_id, organization_id, triggered_by, actions_run, status, run_at)

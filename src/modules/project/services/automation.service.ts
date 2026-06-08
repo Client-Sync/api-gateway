@@ -276,7 +276,6 @@ export class AutomationService extends BaseService {
                 });
               }
             } else if (actionType === 'SEND_WEBHOOK' && actionConfig.url) {
-              // Fire-and-forget outgoing webhook
               const axios = (await import('axios')).default;
               await axios.post(
                 actionConfig.url,

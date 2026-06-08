@@ -130,7 +130,6 @@ export class ProjectService extends BaseService {
         `Project created: ${project.id} in org: ${data.organizationId}`,
       );
 
-      // Seed default workflow statuses for the new project
       const { WorkflowStatusService } =
         await import('./workflow-status.service.js');
       await new WorkflowStatusService().seedDefaults(
@@ -147,7 +146,6 @@ export class ProjectService extends BaseService {
         metadata: { name: project.name },
       });
 
-      // Fix #6: Invalidate project count cache
       await UsageCacheService.invalidateProjects(data.organizationId);
 
       return project;
@@ -177,7 +175,6 @@ export class ProjectService extends BaseService {
       if (!success) {
         throw new AppError('Project not found', 404);
       }
-      // Fix #6: Invalidate project count cache
       await UsageCacheService.invalidateProjects(organizationId);
     }, 'ProjectService.deleteProject');
 
@@ -200,7 +197,6 @@ export class ProjectService extends BaseService {
         metadata: { name: project.name },
       });
 
-      // Fix #6: Invalidate project count cache
       await UsageCacheService.invalidateProjects(organizationId);
 
       return project;
@@ -225,7 +221,6 @@ export class ProjectService extends BaseService {
         metadata: { name: project.name },
       });
 
-      // Fix #6: Invalidate project count cache
       await UsageCacheService.invalidateProjects(organizationId);
 
       return project;

@@ -95,9 +95,6 @@ export class ProjectImportService {
     return { projectsCreated, tasksCreated, warnings };
   }
 
-  /**
-   * Import from Trello JSON export.
-   */
   async importFromTrello(
     organizationId: string,
     userId: string,
@@ -107,7 +104,6 @@ export class ProjectImportService {
     let projectsCreated = 0;
     let tasksCreated = 0;
 
-    // Trello export is one board = one project
     const boardName = trelloData.name || 'Imported Trello Board';
     const project = this.projectRepo.create({
       name: boardName,
@@ -120,14 +116,13 @@ export class ProjectImportService {
     )) as any as Project;
     projectsCreated++;
 
-    // Map lists to status columns
     const listMap = new Map<string, string>();
     for (const list of trelloData.lists || []) {
       listMap.set(list.id, list.name);
     }
 
     for (const card of trelloData.cards || []) {
-      if (card.closed) continue; // Skip archived cards
+      if (card.closed) continue;
       try {
         const listName = listMap.get(card.idList) || '';
         const task = this.taskRepo.create({
@@ -152,9 +147,6 @@ export class ProjectImportService {
     return { projectsCreated, tasksCreated, warnings };
   }
 
-  /**
-   * Import from CSV data (pre-parsed as array of objects).
-   */
   async importFromCsv(
     organizationId: string,
     userId: string,
@@ -210,8 +202,6 @@ export class ProjectImportService {
     Logger.info(`[Import] CSV import: 1 project, ${tasksCreated} tasks`);
     return { projectsCreated: 1, tasksCreated, warnings };
   }
-
-  // ─── Status & Priority Mapping ───
 
   private mapJiraStatus(status?: string): string {
     if (!status) return 'TODO';

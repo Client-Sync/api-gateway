@@ -16,7 +16,10 @@ export class GDPRController extends BaseController {
       const userId = req.user!.id;
       const data = await this.service.exportUserData(userId);
       res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename=user-data-export-${userId}.json`);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename=user-data-export-${userId}.json`,
+      );
       return res.json(data);
     } catch (err) {
       return next(err);
@@ -32,7 +35,6 @@ export class GDPRController extends BaseController {
         throw new AppError('Password is required for re-authentication', 400);
       }
 
-      // Re-authenticate user
       const userRepo = AppDataSource.getRepository(User);
       const user = await userRepo.findOne({ where: { id: userId } });
       if (!user) {
@@ -45,7 +47,11 @@ export class GDPRController extends BaseController {
       }
 
       const result = await this.service.deleteUserData(userId);
-      return this.sendResponse(res, result, 'User data successfully anonymized/erased');
+      return this.sendResponse(
+        res,
+        result,
+        'User data successfully anonymized/erased',
+      );
     } catch (err) {
       return next(err);
     }

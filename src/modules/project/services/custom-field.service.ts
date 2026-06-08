@@ -103,7 +103,6 @@ export class CustomFieldService extends BaseService {
           );
         }
 
-        // Validate select field options if applicable
         if (
           field.type === CustomFieldType.SELECT &&
           field.options &&
@@ -117,7 +116,6 @@ export class CustomFieldService extends BaseService {
           }
         }
 
-        // Find or create value
         let valueObj = await this.valueRepo.findOne({
           where: { taskId, customFieldId, organizationId },
         });

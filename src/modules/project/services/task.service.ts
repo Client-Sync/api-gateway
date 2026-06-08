@@ -131,7 +131,6 @@ export class TaskService extends BaseService {
       });
     }
 
-    // Sorting
     const allowedSortFields = [
       'createdAt',
       'dueDate',
@@ -147,12 +146,10 @@ export class TaskService extends BaseService {
 
     qb.orderBy(`task.${sortBy}`, sortOrder);
 
-    // Pagination
     qb.skip(page * limit).take(limit);
 
     const [tasks, total] = await qb.getManyAndCount();
 
-    // Fetch all assignees for all tasks to populate 'assignees' array
     const allAssigneeIds = Array.from(
       new Set(tasks.flatMap((t) => t.assigneeIds || []).filter((id) => !!id)),
     );
@@ -221,7 +218,6 @@ export class TaskService extends BaseService {
       });
     }
 
-    // Fetch assignees for task and subtasks
     const taskAssigneeIds = task.assigneeIds || [];
     const subtaskAssigneeIds =
       task.subtasks?.flatMap((s) => s.assigneeIds || []) || [];
@@ -295,7 +291,6 @@ export class TaskService extends BaseService {
 
   async createTask(data: any) {
     return this.safeExecute(async () => {
-      // If a teamId is provided, expand it to all team member userIds
       if (data.teamId) {
         const { Team } =
           await import('../../organization/entities/team.entity.js');
@@ -314,7 +309,6 @@ export class TaskService extends BaseService {
         delete data.teamId;
       }
 
-      // Sanitize empty-string UUID fields to null to prevent PostgreSQL cast errors
       const uuidFields = [
         'assigneeId',
         'sprintId',
@@ -407,7 +401,6 @@ export class TaskService extends BaseService {
         );
       }
 
-      // Generate task number, key and sort order
       const projectKey =
         project.projectKey ||
         project.name
@@ -423,7 +416,7 @@ export class TaskService extends BaseService {
         .getRawOne();
 
       const taskNumber = (parseInt(maxTaskQuery?.maxNum, 10) || 0) + 1;
-      const sortOrder = (parseInt(maxTaskQuery?.maxSort, 10) || 0) + 1000; // Increment by 1000 to allow spacing for reordering
+      const sortOrder = (parseInt(maxTaskQuery?.maxSort, 10) || 0) + 1000;
 
       data.taskNumber = taskNumber;
       data.taskKey = `${projectKey}-${taskNumber}`;
@@ -434,7 +427,6 @@ export class TaskService extends BaseService {
       const task = this.repo.create(data);
       const saved = await this.repo.save(task);
 
-      // Run org-wide TASK_CREATED automations (ADD_LABEL, SET_DUE_DATE, etc.)
       try {
         const { AutomationEngineService } =
           await import('./automation-engine.service.js');
@@ -446,7 +438,6 @@ export class TaskService extends BaseService {
         );
       }
 
-      // Run TASK_CREATED automations on creation
       const automationEngine = new AutomationEngineService();
       const finalSaved = await automationEngine.runAutomations(
         'TASK_CREATED',
@@ -516,7 +507,6 @@ export class TaskService extends BaseService {
     userId?: string,
   ) {
     return this.safeExecute(async () => {
-      // Sanitize empty-string UUID fields to null to prevent PostgreSQL cast errors
       const uuidFields = [
         'assigneeId',
         'sprintId',
@@ -598,7 +588,6 @@ export class TaskService extends BaseService {
         }
       }
 
-      // Track history
       const historyService = new TaskHistoryService();
       const fieldsToTrack = [
         'name',
@@ -619,7 +608,6 @@ export class TaskService extends BaseService {
           const oldVal = (task as any)[field];
           const newVal = data[field];
 
-          // Normalize values for comparison
           let oldCompare = oldVal;
           let newCompare = newVal;
 
@@ -926,7 +914,6 @@ export class TaskService extends BaseService {
       const customFieldValueRepo =
         AppDataSource.getRepository('CustomFieldValue');
 
-      // Fetch custom fields
       const customFields = (await customFieldRepo.find({
         where: [
           { projectId, organizationId },
@@ -935,7 +922,6 @@ export class TaskService extends BaseService {
         order: { name: 'ASC' },
       })) as any[];
 
-      // Fetch all values for this project's tasks
       const taskIds = tasks.map((t) => t.id);
       let values: any[] = [];
       if (taskIds.length > 0) {
@@ -947,7 +933,6 @@ export class TaskService extends BaseService {
         })) as any[];
       }
 
-      // Group values by task ID
       const valuesByTask: Record<string, Record<string, string>> = {};
       for (const val of values) {
         if (!valuesByTask[val.taskId]) {
@@ -956,7 +941,6 @@ export class TaskService extends BaseService {
         valuesByTask[val.taskId][val.customFieldId] = val.value || '';
       }
 
-      // Build Headers
       const headers = [
         'ID',
         'Key',
@@ -975,7 +959,6 @@ export class TaskService extends BaseService {
         ...customFields.map((cf) => `CF: ${cf.name}`),
       ];
 
-      // Build rows
       const rows = tasks.map((task) => {
         const desc = task.description
           ? cryptoUtils.decrypt(task.description, env.encryptionSecret)

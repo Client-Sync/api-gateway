@@ -436,7 +436,6 @@ export class CommentService extends BaseService {
         { visibility: IsNull() as any },
       ];
     }
-    // INTERNAL
     return [{ visibility: CommentVisibility.INTERNAL }];
   }
 

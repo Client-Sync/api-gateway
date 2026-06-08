@@ -61,7 +61,6 @@ export class GlobalSearchService {
 
       await Promise.allSettled(promises);
 
-      // Sort by relevance and limit
       return results.sort((a, b) => b.relevance - a.relevance).slice(0, limit);
     } catch (err) {
       Logger.error('[GlobalSearch] Search failed', err);

@@ -54,7 +54,6 @@ export class SupportService extends BaseService {
     adminResponse: string,
   ) {
     return this.safeExecute(async () => {
-      // CRITICAL: Ensure the ticket belongs to the organization (unless superadmin, handled in controller)
       const ticket = await this.ticketRepo.findOneBy({ id, organizationId });
       if (!ticket) throw new Error('Ticket not found or unauthorized');
 

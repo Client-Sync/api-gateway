@@ -44,7 +44,6 @@ export class DueDateNotificationService {
           },
         });
 
-        // Emit live Socket.io alert to the organization room
         try {
           const io = getIO();
           io.to(`org:${task.organizationId}`).emit('due_date_alert', {
@@ -55,9 +54,7 @@ export class DueDateNotificationService {
           Logger.info(
             `[Scheduler] Emitted live socket alert for task ${task.id} to user ${task.assigneeId}`,
           );
-        } catch (socketErr) {
-          // Ignore socket error if it's not initialized
-        }
+        } catch (socketErr) {}
       }
     } catch (err) {
       Logger.error('[Scheduler] Error running due date scheduler:', err);
@@ -65,13 +62,10 @@ export class DueDateNotificationService {
   }
 
   startScheduler() {
-    // Run immediately on startup, then every hour
-    // Wait a brief 10 seconds before running first check to let socket.io boot completely
     setTimeout(() => {
       this.checkDueDates();
     }, 10000);
 
-    // 1 hour = 3600000 ms
     setInterval(() => {
       this.checkDueDates();
     }, 3600000);

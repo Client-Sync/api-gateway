@@ -149,7 +149,6 @@ async function handleReset() {
       await AppDataSource.synchronize(true);
       console.log('✅ Schema rebuilt successfully!');
 
-      // Seed default data
       await handleSeed();
       console.log('🏆 Database reset and seeding completed successfully!');
     } catch (error) {
@@ -164,7 +163,6 @@ async function handleReset() {
     const runner = AppDataSource.createQueryRunner();
 
     try {
-      // Get all tables in public schema
       const tablesResult = await runner.query(`
         SELECT table_name 
         FROM information_schema.tables 

@@ -103,7 +103,6 @@ export class FileService extends BaseService {
       const file = this.repo.create(data);
       const saved = await this.repo.save(file);
 
-      // Fix #6: Invalidate storage cache after upload
       await UsageCacheService.invalidateStorage(data.organizationId);
 
       await this.activityService.log({
@@ -122,7 +121,6 @@ export class FileService extends BaseService {
   async deleteFile(id: string, organizationId: string) {
     return this.safeExecute(async () => {
       await this.repo.softDelete({ id, organizationId });
-      // Fix #6: Invalidate storage cache after delete
       await UsageCacheService.invalidateStorage(organizationId);
     }, 'FileService.deleteFile');
   }

@@ -48,10 +48,6 @@ export class DataExportService {
     };
   }
 
-  /**
-   * Delete all user data (GDPR Article 17 — Right to Erasure).
-   * Soft-deletes where possible, hard-deletes anonymous data.
-   */
   async deleteUserData(
     userId: string,
   ): Promise<{ deletedCounts: Record<string, number> }> {
@@ -59,49 +55,42 @@ export class DataExportService {
 
     const counts: Record<string, number> = {};
 
-    // Soft-delete comments
     const comments = await AppDataSource.query(
       `UPDATE comments SET deleted_at = NOW() WHERE user_id = $1 AND deleted_at IS NULL RETURNING id`,
       [userId],
     );
     counts.comments = comments.length;
 
-    // Remove task assignments
     const assignments = await AppDataSource.query(
       `DELETE FROM task_assignees WHERE user_id = $1 RETURNING id`,
       [userId],
     );
     counts.taskAssignments = assignments.length;
 
-    // Soft-delete time entries
     const timeEntries = await AppDataSource.query(
       `UPDATE time_entries SET deleted_at = NOW() WHERE user_id = $1 AND deleted_at IS NULL RETURNING id`,
       [userId],
     );
     counts.timeEntries = timeEntries.length;
 
-    // Remove org memberships (soft-delete)
     const memberships = await AppDataSource.query(
       `UPDATE organization_members SET deleted_at = NOW() WHERE user_id = $1 AND deleted_at IS NULL RETURNING id`,
       [userId],
     );
     counts.organizationMemberships = memberships.length;
 
-    // Remove project memberships
     const projectMembers = await AppDataSource.query(
       `DELETE FROM project_members WHERE user_id = $1 RETURNING id`,
       [userId],
     );
     counts.projectMemberships = projectMembers.length;
 
-    // Anonymize activity logs (keep for audit trail but remove PII)
     const activities = await AppDataSource.query(
       `UPDATE activity_logs SET user_id = NULL, ip_address = NULL, user_agent = NULL WHERE user_id = $1 RETURNING id`,
       [userId],
     );
     counts.activityLogsAnonymized = activities.length;
 
-    // Anonymize user record (don't delete — keep for referential integrity)
     await AppDataSource.query(
       `UPDATE users SET name = 'Deleted User', email = $2, bio = NULL, avatar_url = NULL, password = '' WHERE id = $1`,
       [userId, `deleted_${userId}@deleted.local`],
@@ -113,8 +102,6 @@ export class DataExportService {
     );
     return { deletedCounts: counts };
   }
-
-  // ─── Private Export Methods ───
 
   private async exportUser(userId: string): Promise<Record<string, any>> {
     const rows = await AppDataSource.query(

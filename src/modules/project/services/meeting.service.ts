@@ -189,7 +189,6 @@ export class MeetingService extends BaseService {
       if (meeting.status === MeetingStatus.COMPLETED)
         throw new AppError('This meeting has already ended', 410);
 
-      // FIX #9: Guard early joins for scheduled meetings (allow within 5 min window)
       if (meeting.status === MeetingStatus.SCHEDULED && meeting.scheduledAt) {
         const minutesUntil = differenceInMinutes(
           new Date(meeting.scheduledAt),
@@ -203,7 +202,6 @@ export class MeetingService extends BaseService {
         }
       }
 
-      // FIX #4: Enforce duration limit on join AND auto-complete
       if (meeting.durationLimit > 0 && meeting.startedAt) {
         const elapsedMinutes = differenceInMinutes(
           new Date(),
@@ -221,7 +219,6 @@ export class MeetingService extends BaseService {
         }
       }
 
-      // Authorization: check project membership or org admin
       const isMember = await this.memberRepo.findOneBy({
         projectId: meeting.projectId,
         userId: data.userId,
@@ -235,7 +232,6 @@ export class MeetingService extends BaseService {
         }
       }
 
-      // FIX #2: Enforce invite gate — if meeting has specific invitees, only they can join
       if (
         meeting.invitedUserIds?.length > 0 &&
         meeting.createdBy !== data.userId &&
@@ -247,7 +243,6 @@ export class MeetingService extends BaseService {
         }
       }
 
-      // FIX #7: Dynamic token TTL based on remaining meeting duration
       const durationLimit = meeting.durationLimit;
       let tokenTtl = '4h';
       if (durationLimit > 0 && meeting.startedAt) {
@@ -332,7 +327,6 @@ export class MeetingService extends BaseService {
       });
       if (!meeting) throw new AppError('Meeting not found', 404);
 
-      // FIX #6: Allow host OR org admins to end the meeting
       const isHost = meeting.createdBy === userId;
       const isAdmin = await this.isOrgAdmin(userId, organizationId);
       if (!isHost && !isAdmin) {
@@ -444,7 +438,6 @@ export class MeetingService extends BaseService {
 
       const updates: Partial<Meeting> = { attendees };
 
-      // FIX #4: Auto-complete if duration limit has been exceeded server-side
       if (
         meeting.durationLimit > 0 &&
         meeting.startedAt &&
@@ -496,7 +489,6 @@ export class MeetingService extends BaseService {
       try {
         const egressClient = this.getEgressClient();
 
-        // FIX #8: Use Supabase S3 storage via LiveKit EncodedFileOutput with S3Upload
         const fileName = `recordings/${organizationId}/${meeting.projectId}/${meeting.id}-${Date.now()}.mp4`;
         const s3Upload = new S3Upload({
           accessKey: env.supabase.s3.accessKeyId,
@@ -548,7 +540,6 @@ export class MeetingService extends BaseService {
     }, 'MeetingService.startRecording');
   }
 
-  // FIX #16: Stop recording and save the URL back to meeting.recordings
   async stopRecording(
     meetingId: string,
     organizationId: string,
@@ -568,17 +559,14 @@ export class MeetingService extends BaseService {
         const egressClient = this.getEgressClient();
         const info = await egressClient.stopEgress(egressId);
 
-        // Build the public Supabase Storage URL for the recording
         if (info.fileResults && info.fileResults.length > 0) {
           const fileResult = info.fileResults[0];
           recordingUrl = `${env.supabase.url}/storage/v1/object/public/${env.supabase.bucket}/${fileResult.filename}`;
-          // EgressInfo has a durationMs field in newer SDK versions
           durationSeconds = Math.round(
             Number(info.endedAt ?? 0) - Number(info.startedAt ?? 0),
           );
         }
       } catch (e: any) {
-        // Simulated recording — skip egress stop
         if (!egressId.startsWith('sim-')) {
           throw new AppError(`Failed to stop recording: ${e.message}`, 500);
         }
@@ -601,7 +589,6 @@ export class MeetingService extends BaseService {
     }, 'MeetingService.stopRecording');
   }
 
-  // FIX #12: Paginated list
   async listByProject(
     projectId: string,
     organizationId: string,

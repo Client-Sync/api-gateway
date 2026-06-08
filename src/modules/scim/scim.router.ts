@@ -52,8 +52,6 @@ function toScimUser(user: User, member: OrganizationMember, orgId: string) {
   };
 }
 
-// ── Auth middleware ───────────────────────────────────────────────────────────
-
 async function scimAuth(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
@@ -73,7 +71,6 @@ async function scimAuth(req: Request, res: Response, next: NextFunction) {
     return scimError(res, 401, 'Invalid or expired SCIM token');
   }
 
-  // Update last-used timestamp (fire-and-forget)
   tokenRepo
     .update({ id: scimToken.id }, { lastUsedAt: new Date() })
     .catch(() => {});
@@ -82,9 +79,6 @@ async function scimAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-// ── Routes ────────────────────────────────────────────────────────────────────
-
-// ServiceProviderConfig — declare what we support
 router.get('/ServiceProviderConfig', (_req, res) => {
   res.type(SCIM_CONTENT_TYPE).json({
     schemas: ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
@@ -160,10 +154,8 @@ router.get('/Schemas', (_req, res) => {
   });
 });
 
-// All /Users routes require SCIM auth
 router.use('/Users', scimAuth);
 
-// GET /Users — list with optional filter
 router.get('/Users', async (req: Request, res: Response) => {
   const orgId = (req as any).scimOrgId as string;
   const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -184,7 +176,6 @@ router.get('/Users', async (req: Request, res: Response) => {
       take: count,
     });
 
-    // Apply simple filter: userName eq "email" or externalId eq "id"
     if (filter) {
       const emailMatch = filter.match(/userName\s+eq\s+"([^"]+)"/i);
       const idMatch = filter.match(/externalId\s+eq\s+"([^"]+)"/i);
@@ -213,7 +204,6 @@ router.get('/Users', async (req: Request, res: Response) => {
   }
 });
 
-// GET /Users/:id
 router.get('/Users/:id', async (req: Request, res: Response) => {
   const orgId = (req as any).scimOrgId as string;
   const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -235,7 +225,6 @@ router.get('/Users/:id', async (req: Request, res: Response) => {
   }
 });
 
-// POST /Users — provision (invite or add existing user to org)
 router.post('/Users', async (req: Request, res: Response) => {
   const orgId = (req as any).scimOrgId as string;
   const userRepo = AppDataSource.getRepository(User);
@@ -253,11 +242,9 @@ router.post('/Users', async (req: Request, res: Response) => {
         'invalidValue',
       );
 
-    // Find or register user
     let user = await userRepo.findOne({ where: { email } });
 
     if (!user) {
-      // Create a provisioned (unverified) user — IdP manages credentials
       const displayName =
         name?.formatted ||
         [name?.givenName, name?.familyName].filter(Boolean).join(' ') ||
@@ -266,13 +253,12 @@ router.post('/Users', async (req: Request, res: Response) => {
       user = userRepo.create({
         name: displayName,
         email,
-        password: crypto.randomBytes(32).toString('hex'), // unusable placeholder
-        isEmailVerified: true, // IdP-provisioned users skip email verification
+        password: crypto.randomBytes(32).toString('hex'),
+        isEmailVerified: true,
       });
       await userRepo.save(user);
     }
 
-    // Check if already a member
     let member = await memberRepo.findOne({
       where: { userId: user.id, organizationId: orgId },
     });
@@ -285,7 +271,6 @@ router.post('/Users', async (req: Request, res: Response) => {
       });
       await memberRepo.save(member);
 
-      // Assign default Member role
       try {
         const { Role } =
           await import('../organization/entities/role.entity.js');
@@ -301,11 +286,8 @@ router.post('/Users', async (req: Request, res: Response) => {
           });
           await AppDataSource.getRepository(UserRole).save(userRole);
         }
-      } catch {
-        /* role assignment is best-effort */
-      }
+      } catch {}
     } else {
-      // Update active status
       member.status = active ? MemberStatus.ACTIVE : MemberStatus.SUSPENDED;
       await memberRepo.save(member);
     }
@@ -325,7 +307,6 @@ router.post('/Users', async (req: Request, res: Response) => {
   }
 });
 
-// PUT /Users/:id — full replace (typically name/email update)
 router.put('/Users/:id', async (req: Request, res: Response) => {
   const orgId = (req as any).scimOrgId as string;
   const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -360,7 +341,6 @@ router.put('/Users/:id', async (req: Request, res: Response) => {
   }
 });
 
-// PATCH /Users/:id — partial update (most commonly used to deactivate)
 router.patch('/Users/:id', async (req: Request, res: Response) => {
   const orgId = (req as any).scimOrgId as string;
   const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -383,13 +363,11 @@ router.patch('/Users/:id', async (req: Request, res: Response) => {
       const value = op.value;
 
       if (operation === 'replace') {
-        // Replace by path e.g. {"op":"replace","path":"active","value":false}
         if (path === 'active') {
           member.status = value ? MemberStatus.ACTIVE : MemberStatus.SUSPENDED;
         } else if (path === 'name.formatted' || path === 'displayname') {
           user.name = value;
         }
-        // Replace by value object e.g. {"op":"replace","value":{"active":false}}
         if (!path && typeof value === 'object') {
           if (value.active !== undefined) {
             member.status = value.active
@@ -410,7 +388,6 @@ router.patch('/Users/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /Users/:id — deprovision (suspend, not hard-delete — preserves data)
 router.delete('/Users/:id', async (req: Request, res: Response) => {
   const orgId = (req as any).scimOrgId as string;
   const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -421,7 +398,6 @@ router.delete('/Users/:id', async (req: Request, res: Response) => {
     });
     if (!member) return scimError(res, 404, 'User not found', 'noTarget');
 
-    // SCIM delete = suspend, not hard delete. Preserves audit trail and task assignments.
     member.status = MemberStatus.SUSPENDED;
     await memberRepo.save(member);
 

@@ -46,7 +46,6 @@ async function syncStorageUsage() {
         });
         if (!planDetails) continue;
 
-        // Calculate storage usage
         const storageResult = await fileRepo
           .createQueryBuilder('file')
           .select('SUM(file.size)', 'totalBytes')
@@ -61,18 +60,15 @@ async function syncStorageUsage() {
 
         if (totalBytes > quotaBytes) {
           const overageBytes = totalBytes - quotaBytes;
-          const overageGb = Math.ceil(overageBytes / (1024 * 1024 * 1024)); // Round up to nearest GB
+          const overageGb = Math.ceil(overageBytes / (1024 * 1024 * 1024));
 
           Logger.info(
             `Org ${sub.organizationId} has ${overageGb} GB storage overage.`,
           );
 
-          // Retrieve Stripe subscription to find the storage item
           const stripeSub = await stripe.subscriptions.retrieve(
             sub.stripeSubscriptionId,
           );
-          // Look for any metered storage item in the subscription
-          // If we have a custom metered price ID mapped in env:
           const storageItem = stripeSub.items.data.find(
             (item) =>
               item.price.recurring?.usage_type === 'metered' ||
@@ -110,7 +106,6 @@ async function syncStorageUsage() {
   }
 }
 
-// Allow direct execution
 if (process.argv[1].endsWith('sync-storage.cron.ts')) {
   syncStorageUsage()
     .then(() => process.exit(0))

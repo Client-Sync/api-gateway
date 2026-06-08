@@ -42,16 +42,14 @@ async function simulateWebhook(eventType: string, dataObject: any) {
   }
 }
 
-// 1. Simulate Payment Failure
 async function testPaymentFailure() {
   await simulateWebhook('invoice.payment_failed', {
     id: 'in_test_failure',
-    subscription: 'sub_test_123', // Replace with a real sub ID from your DB for a full E2E test
+    subscription: 'sub_test_123',
     customer: 'cus_test_123',
   });
 }
 
-// 2. Simulate Trial Ending
 async function testTrialEnding() {
   await simulateWebhook('customer.subscription.trial_will_end', {
     id: 'sub_test_123',
@@ -59,7 +57,6 @@ async function testTrialEnding() {
   });
 }
 
-// Run tests
 const action = process.argv[2];
 if (action === 'failure') testPaymentFailure();
 else if (action === 'trial') testTrialEnding();

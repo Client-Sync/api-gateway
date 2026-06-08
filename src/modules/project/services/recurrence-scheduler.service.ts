@@ -32,7 +32,6 @@ export class RecurrenceSchedulerService {
         const sourceTask = rec.task;
         if (!sourceTask) continue;
 
-        // Duplicate the task
         const newTask = this.taskRepo.create({
           name: sourceTask.name,
           description: sourceTask.description,
@@ -51,7 +50,6 @@ export class RecurrenceSchedulerService {
 
         const savedTask = await this.taskRepo.save(newTask);
 
-        // Copy checklist items if present
         const checklists = await this.checklistRepo.find({
           where: {
             taskId: sourceTask.id,
@@ -70,7 +68,6 @@ export class RecurrenceSchedulerService {
           await this.checklistRepo.save(newCheck);
         }
 
-        // Calculate next run date
         rec.nextRunAt = this.calculateNextRun(rec.nextRunAt, rec.interval);
         await this.recurrenceRepo.save(rec);
 
@@ -96,12 +93,10 @@ export class RecurrenceSchedulerService {
   }
 
   startScheduler() {
-    // Process immediately after startup
     setTimeout(() => {
       this.processRecurrences();
     }, 15000);
 
-    // Process every hour (3600000ms)
     setInterval(() => {
       this.processRecurrences();
     }, 3600000);

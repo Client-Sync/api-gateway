@@ -215,7 +215,6 @@ export class MeetingController extends BaseController {
     }
   };
 
-  /** PATCH /meetings/:meetingId/action-items — update action items list */
   updateActionItems = async (
     req: Request,
     res: Response,

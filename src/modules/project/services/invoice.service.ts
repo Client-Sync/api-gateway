@@ -86,7 +86,6 @@ export class InvoiceService extends BaseService {
 
       const invoiceNumber = `INV-${randomBytes(3).toString('hex').toUpperCase()}`;
 
-      // Inherit org currency so invoices display in the org's configured currency
       const orgRepo = AppDataSource.getRepository('organizations');
       const org = (await orgRepo.findOne({
         where: { id: data.organizationId },

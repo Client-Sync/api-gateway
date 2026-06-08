@@ -60,10 +60,8 @@ export class TrialExpirationService {
         sub.isResourceLocked = false;
         await subRepo.save(sub);
 
-        // Invalidate cached usage so limits recalculate against FREE
         await UsageCacheService.invalidateAll(sub.organizationId);
 
-        // Notify owner
         await this.notifyTrialExpired(sub.organizationId);
       } catch (err) {
         Logger.error(
@@ -79,7 +77,6 @@ export class TrialExpirationService {
       );
     }
 
-    // ── 2. Send reminder for trials expiring in ≤3 days ──
     const reminderCutoff = new Date(
       now.getTime() + this.REMINDER_DAYS_BEFORE * 24 * 60 * 60 * 1000,
     );
@@ -92,7 +89,6 @@ export class TrialExpirationService {
 
     for (const sub of upcomingExpiries) {
       try {
-        // Only send if not already expired (handled above)
         if (sub.currentPeriodEnd && sub.currentPeriodEnd > now) {
           await this.sendTrialReminder(sub);
         }
