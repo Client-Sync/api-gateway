@@ -10,14 +10,7 @@ interface SearchResult {
   relevance: number;
 }
 
-/**
- * Global search service — searches across projects, tasks, members, files, and invoices
- * within an organization scope.
- */
 export class GlobalSearchService {
-  /**
-   * Search across all resource types.
-   */
   async search(
     organizationId: string,
     query: string,
@@ -27,7 +20,13 @@ export class GlobalSearchService {
 
     const limit = options?.limit || 20;
     const searchTerm = `%${query.trim().toLowerCase()}%`;
-    const types = options?.types || ['project', 'task', 'member', 'file', 'invoice'];
+    const types = options?.types || [
+      'project',
+      'task',
+      'member',
+      'file',
+      'invoice',
+    ];
 
     const results: SearchResult[] = [];
 
@@ -35,27 +34,35 @@ export class GlobalSearchService {
       const promises: Promise<void>[] = [];
 
       if (types.includes('project')) {
-        promises.push(this.searchProjects(organizationId, searchTerm, limit, results));
+        promises.push(
+          this.searchProjects(organizationId, searchTerm, limit, results),
+        );
       }
       if (types.includes('task')) {
-        promises.push(this.searchTasks(organizationId, searchTerm, limit, results));
+        promises.push(
+          this.searchTasks(organizationId, searchTerm, limit, results),
+        );
       }
       if (types.includes('member')) {
-        promises.push(this.searchMembers(organizationId, searchTerm, limit, results));
+        promises.push(
+          this.searchMembers(organizationId, searchTerm, limit, results),
+        );
       }
       if (types.includes('file')) {
-        promises.push(this.searchFiles(organizationId, searchTerm, limit, results));
+        promises.push(
+          this.searchFiles(organizationId, searchTerm, limit, results),
+        );
       }
       if (types.includes('invoice')) {
-        promises.push(this.searchInvoices(organizationId, searchTerm, limit, results));
+        promises.push(
+          this.searchInvoices(organizationId, searchTerm, limit, results),
+        );
       }
 
       await Promise.allSettled(promises);
 
       // Sort by relevance and limit
-      return results
-        .sort((a, b) => b.relevance - a.relevance)
-        .slice(0, limit);
+      return results.sort((a, b) => b.relevance - a.relevance).slice(0, limit);
     } catch (err) {
       Logger.error('[GlobalSearch] Search failed', err);
       return [];
@@ -63,7 +70,10 @@ export class GlobalSearchService {
   }
 
   private async searchProjects(
-    orgId: string, term: string, limit: number, results: SearchResult[],
+    orgId: string,
+    term: string,
+    limit: number,
+    results: SearchResult[],
   ): Promise<void> {
     const rows = await AppDataSource.query(
       `SELECT id, name, description FROM projects
@@ -80,13 +90,18 @@ export class GlobalSearchService {
         title: row.name,
         subtitle: row.description?.substring(0, 80),
         url: `/dashboard/projects/${row.id}`,
-        relevance: row.name.toLowerCase().includes(term.replace(/%/g, '')) ? 100 : 50,
+        relevance: row.name.toLowerCase().includes(term.replace(/%/g, ''))
+          ? 100
+          : 50,
       });
     }
   }
 
   private async searchTasks(
-    orgId: string, term: string, limit: number, results: SearchResult[],
+    orgId: string,
+    term: string,
+    limit: number,
+    results: SearchResult[],
   ): Promise<void> {
     const rows = await AppDataSource.query(
       `SELECT t.id, t.name, t.status, t.project_id, p.name as project_name
@@ -104,13 +119,18 @@ export class GlobalSearchService {
         title: row.name,
         subtitle: `${row.project_name} · ${row.status}`,
         url: `/dashboard/projects/${row.project_id}?task=${row.id}`,
-        relevance: row.name.toLowerCase().includes(term.replace(/%/g, '')) ? 90 : 45,
+        relevance: row.name.toLowerCase().includes(term.replace(/%/g, ''))
+          ? 90
+          : 45,
       });
     }
   }
 
   private async searchMembers(
-    orgId: string, term: string, limit: number, results: SearchResult[],
+    orgId: string,
+    term: string,
+    limit: number,
+    results: SearchResult[],
   ): Promise<void> {
     const rows = await AppDataSource.query(
       `SELECT u.id, u.name, u.email
@@ -133,7 +153,10 @@ export class GlobalSearchService {
   }
 
   private async searchFiles(
-    orgId: string, term: string, limit: number, results: SearchResult[],
+    orgId: string,
+    term: string,
+    limit: number,
+    results: SearchResult[],
   ): Promise<void> {
     const rows = await AppDataSource.query(
       `SELECT f.id, f.name, f.project_id, p.name as project_name
@@ -156,7 +179,10 @@ export class GlobalSearchService {
   }
 
   private async searchInvoices(
-    orgId: string, term: string, limit: number, results: SearchResult[],
+    orgId: string,
+    term: string,
+    limit: number,
+    results: SearchResult[],
   ): Promise<void> {
     const rows = await AppDataSource.query(
       `SELECT i.id, i.invoice_number, i.amount, i.status, i.project_id, p.name as project_name

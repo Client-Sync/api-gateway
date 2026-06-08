@@ -7,9 +7,6 @@ const router = Router();
 const controller = new NotificationController();
 const pushController = new PushSubscriptionController();
 
-// ── Org-scoped notification routes ────────────────────────────────────────────
-// Mounted at /api/v1/organizations — require org context
-
 router.get(
   '/:id/notifications',
   AuthMiddleware.authenticate,
@@ -25,9 +22,6 @@ router.patch(
 );
 
 export default router;
-
-// ── User-scoped notification routes ───────────────────────────────────────────
-// Mounted separately at /api/v1 — no org context needed
 
 export const userNotificationRouter = Router();
 
@@ -54,9 +48,6 @@ userNotificationRouter.patch(
   AuthMiddleware.authenticate,
   controller.setPreference,
 );
-
-// ── Push subscription routes ──────────────────────────────────────────────────
-// Also user-scoped — no org context needed
 
 export const pushSubscriptionRouter = Router();
 

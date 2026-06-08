@@ -1,14 +1,13 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
-import { MeetingService } from '../services/meeting.service.js';
 import { SubscriptionPlan } from '../../organization/entities/subscription.entity.js';
+import { MeetingService } from '../services/meeting.service.js';
 
 export class MeetingController extends BaseController {
   constructor(private readonly service = new MeetingService()) {
     super();
   }
 
-  // FIX #1: Pass invitedUserIds from request body
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const plan =
@@ -31,7 +30,6 @@ export class MeetingController extends BaseController {
     }
   };
 
-  // FIX #12: Support pagination via query params
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const page = parseInt(req.query.page as string) || 0;
@@ -60,7 +58,6 @@ export class MeetingController extends BaseController {
     }
   };
 
-  // FIX #11: Pass userId for authorization check
   updateNotes = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateNotes(
@@ -102,7 +99,6 @@ export class MeetingController extends BaseController {
     }
   };
 
-  // FIX #3: New cancel handler
   cancel = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.cancelMeeting(
@@ -142,7 +138,6 @@ export class MeetingController extends BaseController {
     }
   };
 
-  // FIX #16: Pass meetingId for recording URL persistence
   stopRecording = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.stopRecording(
@@ -156,7 +151,6 @@ export class MeetingController extends BaseController {
     }
   };
 
-  /** GET /meetings/:meetingId/ical  — download .ics file for calendar apps */
   exportIcal = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const meeting = await this.service.getById(
@@ -168,7 +162,7 @@ export class MeetingController extends BaseController {
       const start = meeting.scheduledAt
         ? new Date(meeting.scheduledAt)
         : new Date();
-      const end = new Date(start.getTime() + 60 * 60 * 1000); // 1-hour default
+      const end = new Date(start.getTime() + 60 * 60 * 1000);
 
       const fmt = (d: Date) =>
         d.toISOString().replace(/[-:]/g, '').replace('.000', '');
@@ -239,7 +233,6 @@ export class MeetingController extends BaseController {
     }
   };
 
-  /** POST /meetings/:meetingId/action-items/:itemId/convert — create task from action item */
   convertActionItemToTask = async (
     req: Request,
     res: Response,

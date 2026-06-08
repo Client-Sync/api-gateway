@@ -2,13 +2,7 @@ import Stripe from 'stripe';
 import axios from 'axios';
 import crypto from 'crypto';
 
-/**
- * STRIPE WEBHOOK SIMULATOR
- * This script bypasses the signature check if the webhook secret matches
- * or if we manually construct a valid header.
- */
-
-const WEBHOOK_SECRET = 'whsec_test_secret'; // In a real test, this would be your local secret
+const WEBHOOK_SECRET = 'whsec_test_secret';
 const WEBHOOK_URL = 'http://localhost:4000/api/v1/organizations/webhook';
 
 async function simulateWebhook(eventType: string, dataObject: any) {
@@ -20,7 +14,6 @@ async function simulateWebhook(eventType: string, dataObject: any) {
     },
   });
 
-  // Generate a fake stripe signature for testing if the server allows whsec_test_secret
   const timestamp = Math.floor(Date.now() / 1000);
   const signedPayload = `${timestamp}.${payload}`;
   const signature = crypto

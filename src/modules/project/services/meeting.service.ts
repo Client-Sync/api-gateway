@@ -725,7 +725,6 @@ export class MeetingService extends BaseService {
     }, 'MeetingService.updateActionItems');
   }
 
-  /** Convert a meeting action item into a real Task in the same project */
   async convertActionItemToTask(
     meetingId: string,
     itemId: string,
@@ -759,7 +758,6 @@ export class MeetingService extends BaseService {
       });
       const savedTask = await taskRepo.save(task);
 
-      // Link action item → task
       item.taskId = savedTask.id;
       await this.repo.update(
         { id: meetingId },

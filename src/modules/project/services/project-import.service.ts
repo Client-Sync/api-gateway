@@ -26,20 +26,10 @@ interface ImportResult {
   warnings: string[];
 }
 
-/**
- * Import service for Jira, Trello, Asana, and CSV data.
- *
- * Accepts structured JSON (from pre-parsed export files) and
- * creates projects + tasks in ClientSync.
- */
 export class ProjectImportService {
   private projectRepo = AppDataSource.getRepository(Project);
   private taskRepo = AppDataSource.getRepository(Task);
 
-  /**
-   * Import from Jira JSON export.
-   * Expects the standard Jira Cloud export format with projects[].issues[].
-   */
   async importFromJira(
     organizationId: string,
     userId: string,
@@ -55,36 +45,53 @@ export class ProjectImportService {
       try {
         const project = this.projectRepo.create({
           name: jp.name || jp.key || 'Imported Project',
-          description: jp.description || `Imported from Jira (${jp.key || 'unknown'})`,
+          description:
+            jp.description || `Imported from Jira (${jp.key || 'unknown'})`,
           organizationId,
           createdById: userId,
         } as any);
-        const savedProject = await this.projectRepo.save(project) as any as Project;
+        const savedProject = (await this.projectRepo.save(
+          project,
+        )) as any as Project;
         projectsCreated++;
 
         const issues = jp.issues || jp.tasks || [];
         for (const issue of issues) {
           try {
             const task = this.taskRepo.create({
-              name: issue.summary || issue.fields?.summary || issue.name || 'Untitled',
+              name:
+                issue.summary ||
+                issue.fields?.summary ||
+                issue.name ||
+                'Untitled',
               description: issue.description || issue.fields?.description || '',
-              status: this.mapJiraStatus(issue.status || issue.fields?.status?.name),
-              priority: this.mapJiraPriority(issue.priority || issue.fields?.priority?.name),
+              status: this.mapJiraStatus(
+                issue.status || issue.fields?.status?.name,
+              ),
+              priority: this.mapJiraPriority(
+                issue.priority || issue.fields?.priority?.name,
+              ),
               projectId: savedProject.id,
               organizationId,
             } as any);
             await this.taskRepo.save(task);
             tasksCreated++;
           } catch (err) {
-            warnings.push(`Failed to import issue: ${issue.key || issue.summary || 'unknown'}`);
+            warnings.push(
+              `Failed to import issue: ${issue.key || issue.summary || 'unknown'}`,
+            );
           }
         }
       } catch (err) {
-        warnings.push(`Failed to import project: ${jp.name || jp.key || 'unknown'}`);
+        warnings.push(
+          `Failed to import project: ${jp.name || jp.key || 'unknown'}`,
+        );
       }
     }
 
-    Logger.info(`[Import] Jira import: ${projectsCreated} projects, ${tasksCreated} tasks`);
+    Logger.info(
+      `[Import] Jira import: ${projectsCreated} projects, ${tasksCreated} tasks`,
+    );
     return { projectsCreated, tasksCreated, warnings };
   }
 
@@ -108,7 +115,9 @@ export class ProjectImportService {
       organizationId,
       createdById: userId,
     } as any);
-    const savedProject = await this.projectRepo.save(project) as any as Project;
+    const savedProject = (await this.projectRepo.save(
+      project,
+    )) as any as Project;
     projectsCreated++;
 
     // Map lists to status columns
@@ -137,7 +146,9 @@ export class ProjectImportService {
       }
     }
 
-    Logger.info(`[Import] Trello import: ${projectsCreated} projects, ${tasksCreated} tasks`);
+    Logger.info(
+      `[Import] Trello import: ${projectsCreated} projects, ${tasksCreated} tasks`,
+    );
     return { projectsCreated, tasksCreated, warnings };
   }
 
@@ -159,11 +170,19 @@ export class ProjectImportService {
       organizationId,
       createdById: userId,
     } as any);
-    const savedProject = await this.projectRepo.save(project) as any as Project;
+    const savedProject = (await this.projectRepo.save(
+      project,
+    )) as any as Project;
 
     for (const row of rows) {
       try {
-        const name = row.name || row.title || row.summary || row.Name || row.Title || row.Summary;
+        const name =
+          row.name ||
+          row.title ||
+          row.summary ||
+          row.Name ||
+          row.Title ||
+          row.Summary;
         if (!name) {
           warnings.push(`Skipped row without name/title/summary`);
           continue;
@@ -173,14 +192,18 @@ export class ProjectImportService {
           name,
           description: row.description || row.Description || '',
           status: this.normalizeStatus(row.status || row.Status || 'TODO'),
-          priority: this.normalizePriority(row.priority || row.Priority || 'MEDIUM'),
+          priority: this.normalizePriority(
+            row.priority || row.Priority || 'MEDIUM',
+          ),
           projectId: savedProject.id,
           organizationId,
         } as any);
         await this.taskRepo.save(task);
         tasksCreated++;
       } catch (err) {
-        warnings.push(`Failed to import row: ${JSON.stringify(row).substring(0, 100)}`);
+        warnings.push(
+          `Failed to import row: ${JSON.stringify(row).substring(0, 100)}`,
+        );
       }
     }
 
@@ -193,7 +216,8 @@ export class ProjectImportService {
   private mapJiraStatus(status?: string): string {
     if (!status) return 'TODO';
     const s = status.toLowerCase();
-    if (s.includes('done') || s.includes('closed') || s.includes('resolved')) return 'DONE';
+    if (s.includes('done') || s.includes('closed') || s.includes('resolved'))
+      return 'DONE';
     if (s.includes('progress') || s.includes('active')) return 'IN_PROGRESS';
     if (s.includes('review') || s.includes('testing')) return 'IN_REVIEW';
     return 'TODO';
@@ -202,7 +226,12 @@ export class ProjectImportService {
   private mapJiraPriority(priority?: string): string {
     if (!priority) return 'MEDIUM';
     const p = priority.toLowerCase();
-    if (p.includes('highest') || p.includes('blocker') || p.includes('critical')) return 'URGENT';
+    if (
+      p.includes('highest') ||
+      p.includes('blocker') ||
+      p.includes('critical')
+    )
+      return 'URGENT';
     if (p.includes('high')) return 'HIGH';
     if (p.includes('low') || p.includes('minor')) return 'LOW';
     if (p.includes('lowest') || p.includes('trivial')) return 'NONE';
@@ -211,15 +240,25 @@ export class ProjectImportService {
 
   private mapTrelloListToStatus(listName: string): string {
     const l = listName.toLowerCase();
-    if (l.includes('done') || l.includes('complete') || l.includes('finished')) return 'DONE';
-    if (l.includes('doing') || l.includes('progress') || l.includes('active')) return 'IN_PROGRESS';
-    if (l.includes('review') || l.includes('testing') || l.includes('qa')) return 'IN_REVIEW';
+    if (l.includes('done') || l.includes('complete') || l.includes('finished'))
+      return 'DONE';
+    if (l.includes('doing') || l.includes('progress') || l.includes('active'))
+      return 'IN_PROGRESS';
+    if (l.includes('review') || l.includes('testing') || l.includes('qa'))
+      return 'IN_REVIEW';
     return 'TODO';
   }
 
   private normalizeStatus(status: string): string {
     const s = status.toUpperCase().replace(/[\s-]+/g, '_');
-    const valid = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED', 'BACKLOG'];
+    const valid = [
+      'TODO',
+      'IN_PROGRESS',
+      'IN_REVIEW',
+      'DONE',
+      'CANCELLED',
+      'BACKLOG',
+    ];
     return valid.includes(s) ? s : 'TODO';
   }
 

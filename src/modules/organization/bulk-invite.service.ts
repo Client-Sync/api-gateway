@@ -1,8 +1,8 @@
 import { BaseService } from '../../common/base/base.service.js';
 import { AppError } from '../../common/exceptions/app-error.js';
 import { AppDataSource } from '../../config/data-source.js';
-import { InvitationService } from './services/invitation.service.js';
 import { Role } from './entities/role.entity.js';
+import { InvitationService } from './services/invitation.service.js';
 
 export interface CsvInviteRow {
   email: string;
@@ -28,7 +28,6 @@ export class BulkInviteService extends BaseService {
         throw new AppError('CSV content is empty', 400);
       }
 
-      // Strip optional header row (first line containing "email" and "role")
       const firstLine = lines[0].toLowerCase();
       const startIndex =
         firstLine.includes('email') && firstLine.includes('role') ? 1 : 0;
@@ -57,7 +56,7 @@ export class BulkInviteService extends BaseService {
             400,
           );
         }
-        // Basic email format check
+
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           throw new AppError(`Invalid email address in CSV: "${email}"`, 400);
         }
@@ -80,7 +79,6 @@ export class BulkInviteService extends BaseService {
       const roleRepo = AppDataSource.getRepository(Role);
       const result: BulkInviteResult = { success: [], failed: [] };
 
-      // Resolve all distinct role names up front to avoid per-row DB hits
       const distinctRoleNames = [...new Set(rows.map((r) => r.roleName))];
       const roles = await roleRepo
         .createQueryBuilder('r')

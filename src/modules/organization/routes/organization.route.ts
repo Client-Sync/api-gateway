@@ -154,7 +154,6 @@ router.delete(
   controller.removeMember.bind(controller),
 );
 
-// Effective permissions for any member (admins only)
 router.get(
   '/:id/members/:memberId/permissions',
   AuthMiddleware.authenticate,
@@ -163,7 +162,6 @@ router.get(
   controller.getMemberPermissions.bind(controller),
 );
 
-// Suspend/reactivate — preserves history, revokes access
 router.patch(
   '/:id/members/:memberId/status',
   AuthMiddleware.authenticate,
@@ -213,8 +211,6 @@ router.post(
   invitationController.accept.bind(invitationController),
 );
 
-// Security policy (MFA enforcement, IP allow-list, session timeout)
-// SCIM token management (Enterprise only)
 router.post(
   '/:id/scim/token',
   AuthMiddleware.authenticate,
@@ -233,7 +229,7 @@ router.post(
         .digest('hex');
 
       const repo = AppDataSource.getRepository(ScimToken);
-      // Deactivate existing tokens
+
       await repo.update(
         { organizationId: req.params.id as string },
         { isActive: false },
@@ -246,7 +242,6 @@ router.post(
       });
       await repo.save(scimToken);
 
-      // Return raw token only once — not stored, cannot be recovered
       return res.json({
         success: true,
         data: {
@@ -301,7 +296,6 @@ router.patch(
   controller.updatePolicy.bind(controller),
 );
 
-// API Key management
 router.get(
   '/:id/api-keys',
   AuthMiddleware.authenticate,

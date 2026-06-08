@@ -2,17 +2,6 @@ import { Redis, type RedisOptions } from 'ioredis';
 import { env } from './env.js';
 import { Logger } from '../common/logger/logger.js';
 
-/**
- * Build the ioredis connection options.
- *
- * Priority:
- *   1. Sentinel mode — if REDIS_SENTINEL_HOSTS is set (comma-separated host:port list).
- *      Provides automatic failover: if the master goes down, Sentinel promotes a replica
- *      and ioredis reconnects transparently. Zero downtime on Redis primary failure.
- *
- *   2. Standalone mode — falls back to REDIS_URL.
- *      Suitable for local dev and single-node prod setups.
- */
 function buildRedisOptions(): RedisOptions {
   const sentinelHostsRaw = env.db.redisSentinelHosts;
 
@@ -30,14 +19,13 @@ function buildRedisOptions(): RedisOptions {
       sentinels,
       name: env.db.redisSentinelName,
       password: env.db.redisSentinelPassword,
-      // Retry strategy: exponential backoff capped at 2s
+
       sentinelRetryStrategy: (times: number) => Math.min(times * 100, 2000),
       maxRetriesPerRequest: null,
       enableOfflineQueue: true,
     };
   }
 
-  // Standalone — parse REDIS_URL
   Logger.info(`[Redis] Using standalone mode — ${env.db.redisUrl}`);
   try {
     const url = new URL(env.db.redisUrl);
@@ -66,7 +54,6 @@ redis.on('ready', () => Logger.info('[Redis] Ready'));
 redis.on('error', (err: Error) => Logger.error('[Redis] Error:', err.message));
 redis.on('reconnecting', () => Logger.warn('[Redis] Reconnecting…'));
 
-// Sentinel-specific events
 redis.on(
   '+switch-master',
   (

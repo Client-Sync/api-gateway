@@ -28,7 +28,6 @@ export class DashboardWidget extends BaseEntity {
   @Column({ type: 'varchar', length: 255 })
   title!: string;
 
-  // Grid position for drag-and-drop layout
   @Column({ name: 'grid_x', type: 'int', default: 0 })
   gridX!: number;
 
@@ -41,7 +40,6 @@ export class DashboardWidget extends BaseEntity {
   @Column({ name: 'grid_h', type: 'int', default: 3 })
   gridH!: number;
 
-  // Widget-specific configuration (filters, project scope, date range, etc.)
   @Column({ type: 'jsonb', nullable: true })
   config?: Record<string, any>;
 

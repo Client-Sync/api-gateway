@@ -34,11 +34,6 @@ export class GuestMemberService extends BaseService {
   private invitationRepo = AppDataSource.getRepository(Invitation);
   private emailService = new EmailService();
 
-  /**
-   * Send a guest invitation for specific projects.
-   * Guests receive the 'Guest' role (seeded as a system role) and their
-   * access is restricted to the listed projectIds.
-   */
   inviteGuest = (orgId: string, invitedById: string, dto: InviteGuestDto) =>
     this.safeExecute(async () => {
       if (!dto.projectIds || dto.projectIds.length === 0) {
@@ -51,7 +46,6 @@ export class GuestMemberService extends BaseService {
       const userRepo = AppDataSource.getRepository(User);
       const roleRepo = AppDataSource.getRepository(Role);
 
-      // Guests must not already be full members
       const existingUser = await userRepo.findOneBy({ email: dto.email });
       if (existingUser) {
         const existing = await this.memberRepo.findOneBy({
@@ -72,14 +66,12 @@ export class GuestMemberService extends BaseService {
         }
       }
 
-      // Check for an existing pending invitation
       const existingInvitation = await this.invitationRepo.findOneBy({
         email: dto.email,
         organizationId: orgId,
         status: InvitationStatus.PENDING,
       });
       if (existingInvitation) {
-        // Update project list and resend
         existingInvitation.projectIds = dto.projectIds;
         existingInvitation.expiresAt = addDays(new Date(), 7);
         await this.invitationRepo.save(existingInvitation);
@@ -94,7 +86,6 @@ export class GuestMemberService extends BaseService {
         return existingInvitation;
       }
 
-      // Resolve the Guest role — prefer org-scoped, fall back to system role
       const guestRole =
         (await roleRepo.findOneBy({ name: 'Guest', organizationId: orgId })) ??
         (await roleRepo.findOneBy({ name: 'Guest', organizationId: IsNull() }));
@@ -130,7 +121,6 @@ export class GuestMemberService extends BaseService {
         existingUser?.name,
       );
 
-      // In-app notification for existing users
       if (existingUser) {
         try {
           const { NotificationService } =
@@ -167,11 +157,6 @@ export class GuestMemberService extends BaseService {
       return saved;
     }, 'GuestMemberService.inviteGuest');
 
-  /**
-   * Update which projects a guest member can access.
-   * Syncs the guestProjectIds on the member row and reconciles
-   * the project_members join table (adds new, removes stale).
-   */
   updateGuestAccess = (
     orgId: string,
     memberId: string,
@@ -201,7 +186,6 @@ export class GuestMemberService extends BaseService {
       try {
         const projMemberRepo = queryRunner.manager.getRepository(ProjectMember);
 
-        // Remove project access that is no longer in the new list
         const currentProjectIds = member.guestProjectIds ?? [];
         const toRemove = currentProjectIds.filter(
           (id) => !dto.projectIds.includes(id),
@@ -216,7 +200,6 @@ export class GuestMemberService extends BaseService {
           }
         }
 
-        // Add project access for newly added projects
         const toAdd = dto.projectIds.filter(
           (id) => !currentProjectIds.includes(id),
         );
@@ -254,9 +237,6 @@ export class GuestMemberService extends BaseService {
       }
     }, 'GuestMemberService.updateGuestAccess');
 
-  /**
-   * List all GUEST-type members of an organization, with their allowed projects.
-   */
   getGuestMembers = (orgId: string) =>
     this.safeExecute(async () => {
       return this.memberRepo.find({
@@ -266,10 +246,6 @@ export class GuestMemberService extends BaseService {
       });
     }, 'GuestMemberService.getGuestMembers');
 
-  /**
-   * Promote a guest to a full MEMBER and assign them a role.
-   * Clears guestProjectIds and assigns the specified roleId.
-   */
   convertToFullMember = (orgId: string, memberId: string, roleId: string) =>
     this.safeExecute(async () => {
       const roleRepo = AppDataSource.getRepository(Role);
@@ -294,13 +270,11 @@ export class GuestMemberService extends BaseService {
       await queryRunner.startTransaction();
 
       try {
-        // Remove existing UserRole rows to avoid duplicates
         await queryRunner.manager.getRepository(UserRole).delete({
           userId: member.userId,
           organizationId: orgId,
         });
 
-        // Assign new role
         await queryRunner.manager.save(
           queryRunner.manager.getRepository(UserRole).create({
             userId: member.userId,
@@ -310,7 +284,6 @@ export class GuestMemberService extends BaseService {
           }),
         );
 
-        // Promote the member
         member.memberType = MemberType.MEMBER;
         member.guestProjectIds = null;
         const updated = await queryRunner.manager.save(

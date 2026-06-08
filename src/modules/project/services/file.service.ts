@@ -62,7 +62,6 @@ export class FileService extends BaseService {
     taskId?: string;
   }) {
     return this.safeExecute(async () => {
-      // Storage limit check
       const sub = await AppDataSource.getRepository('subscriptions').findOne({
         where: { organizationId: data.organizationId },
       });

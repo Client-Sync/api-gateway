@@ -1,20 +1,20 @@
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import {
+  addDays,
+  addHours,
+  addMinutes,
+  differenceInDays,
+  isBefore,
+} from 'date-fns';
+import jwt from 'jsonwebtoken';
 import { BaseService } from '../../../common/base/base.service.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
-import { env } from '../../../config/env.js';
-import { AuthRepository } from '../repositories/auth.repository.js';
 import { EmailService } from '../../../common/services/email.service.js';
+import { env } from '../../../config/env.js';
 import { InvitationService } from '../../organization/services/invitation.service.js';
 import { OrganizationService } from '../../organization/services/organization.service.js';
-import {
-  addMinutes,
-  addHours,
-  addDays,
-  isBefore,
-  differenceInDays,
-} from 'date-fns';
+import { AuthRepository } from '../repositories/auth.repository.js';
 
 const BCRYPT_ROUNDS = 12;
 
@@ -79,8 +79,7 @@ export class AuthService extends BaseService {
           user.isEmailVerified = true;
         } catch (error: any) {
           this.logger.error('Failed to accept invitation', error);
-          // CRITICAL: If a token was provided but is invalid, we must abort or at least inform the user.
-          // Since the user is already created, we should ideally delete them or throw here so they know.
+
           throw new AppError(
             `Invitation Error: ${error.message || 'Invalid token'}`,
             400,

@@ -40,7 +40,6 @@ export class TaskService extends BaseService {
       .where('task.projectId = :projectId', { projectId })
       .andWhere('task.organizationId = :organizationId', { organizationId });
 
-    // Filter parentTaskId (by default show only top-level unless parentTaskId or includeSubtasks is explicitly requested)
     if (filters.parentTaskId) {
       qb.andWhere('task.parentTaskId = :parentTaskId', {
         parentTaskId: filters.parentTaskId,
@@ -77,8 +76,6 @@ export class TaskService extends BaseService {
       if (filters.assigneeId === 'null' || filters.assigneeId === 'none') {
         qb.andWhere('task.assigneeId IS NULL');
       } else {
-        // Since assigneeIds is a simple-array (stored as text with comma separation in DB),
-        // we can filter using LIKE or position search. For safety with uuids, we do:
         qb.andWhere(
           '(task.assigneeId = :assigneeId OR task.assigneeIds LIKE :assigneeIdLike)',
           {

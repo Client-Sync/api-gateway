@@ -1,7 +1,6 @@
-import { Column, Entity, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Organization } from './organization.entity.js';
-// Remove direct imports of RolePermission and UserRole to avoid circular dependency in ESM
 import type { RolePermission } from './role-permission.entity.js';
 import type { UserRole } from './user-role.entity.js';
 

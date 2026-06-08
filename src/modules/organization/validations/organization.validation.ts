@@ -27,10 +27,20 @@ export class OrganizationValidation {
       .string()
       .regex(/^#[0-9A-F]{6}$/i, 'Invalid hex color')
       .optional(),
-    companyEmail: z.string().email('Invalid email address').optional().or(z.literal('')),
-    websiteUrl: z.string().url('Invalid website URL').optional().or(z.literal('')),
+    companyEmail: z
+      .string()
+      .email('Invalid email address')
+      .optional()
+      .or(z.literal('')),
+    websiteUrl: z
+      .string()
+      .url('Invalid website URL')
+      .optional()
+      .or(z.literal('')),
     companyAddress: z.string().max(1000).optional().or(z.literal('')),
     taxId: z.string().max(100).optional().or(z.literal('')),
+    timezone: z.string().min(1).max(50).optional(),
+    currency: z.string().length(3).optional(),
   });
 
   static addMember = z.object({

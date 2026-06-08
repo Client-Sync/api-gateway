@@ -14,7 +14,12 @@ interface InvoicePdfData {
   dueDate: string | null;
   paidAt: string | null;
   clientNotes: string | null;
-  lineItems: Array<{ description: string; quantity: number; price: number; total: number }>;
+  lineItems: Array<{
+    description: string;
+    quantity: number;
+    price: number;
+    total: number;
+  }>;
   organization: { name: string; slug: string };
   project: { name: string };
   createdAt: string;
@@ -23,26 +28,24 @@ interface InvoicePdfData {
   total: number;
 }
 
-/**
- * Generates invoice PDFs as HTML strings that can be rendered by
- * a headless browser (Puppeteer) or returned as printable HTML.
- *
- * For production, pipe the HTML through Puppeteer's page.pdf() or
- * a service like Gotenberg / wkhtmltopdf.
- */
 export class InvoicePdfService {
   private invoiceRepo = AppDataSource.getRepository(Invoice);
   private orgRepo = AppDataSource.getRepository(Organization);
   private projectRepo = AppDataSource.getRepository(Project);
 
-  async generatePdfData(invoiceId: string, organizationId: string): Promise<InvoicePdfData> {
+  async generatePdfData(
+    invoiceId: string,
+    organizationId: string,
+  ): Promise<InvoicePdfData> {
     const invoice = await this.invoiceRepo.findOne({
       where: { id: invoiceId, organizationId },
     });
     if (!invoice) throw new AppError('Invoice not found', 404);
 
     const org = await this.orgRepo.findOne({ where: { id: organizationId } });
-    const project = await this.projectRepo.findOne({ where: { id: invoice.projectId } });
+    const project = await this.projectRepo.findOne({
+      where: { id: invoice.projectId },
+    });
 
     const lineItems = (invoice.lineItems || []).map((item) => ({
       description: item.description,
@@ -52,7 +55,7 @@ export class InvoicePdfService {
     }));
 
     const subtotal = lineItems.reduce((sum, item) => sum + item.total, 0);
-    const tax = 0; // Extend with tax calculation logic
+    const tax = 0;
     const total = subtotal + tax;
 
     return {
@@ -73,17 +76,23 @@ export class InvoicePdfService {
     };
   }
 
-  /**
-   * Generate printable HTML for the invoice.
-   */
-  async generateHtml(invoiceId: string, organizationId: string): Promise<string> {
+  async generateHtml(
+    invoiceId: string,
+    organizationId: string,
+  ): Promise<string> {
     const data = await this.generatePdfData(invoiceId, organizationId);
 
     const formatCurrency = (amount: number) =>
       CurrencyService.format(amount, data.currency);
 
     const formatDate = (iso: string | null) =>
-      iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '—';
+      iso
+        ? new Date(iso).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          })
+        : '—';
 
     const lineItemRows = data.lineItems
       .map(

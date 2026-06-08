@@ -10,7 +10,6 @@ export class SupportService extends BaseService {
 
   async createTicket(data: Partial<SupportTicket>) {
     return this.safeExecute(async () => {
-      // Use a timestamp + random to ensure uniqueness and avoid collisions
       const timestamp = Date.now().toString().slice(-4);
       const random = Math.floor(1000 + Math.random() * 9000);
       const ticketId = `#SUP-${timestamp}-${random}`;
@@ -39,7 +38,7 @@ export class SupportService extends BaseService {
       const [tickets, total] = await this.ticketRepo.findAndCount({
         relations: {
           user: true,
-          organization: true
+          organization: true,
         } as any,
         order: { priority: 'DESC', createdAt: 'DESC' },
         skip: page * limit,

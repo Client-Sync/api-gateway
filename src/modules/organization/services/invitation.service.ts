@@ -1,23 +1,23 @@
-import { AppDataSource } from '../../../config/data-source.js';
-import { AppError } from '../../../common/exceptions/app-error.js';
-import { Invitation, InvitationStatus } from '../entities/invitation.entity.js';
-import { BaseService } from '../../../common/base/base.service.js';
-import { EmailService } from '../../../common/services/email.service.js';
-import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
-import {
-  OrganizationMember,
-  MemberStatus,
-} from '../entities/organization-member.entity.js';
-import { UserRole } from '../entities/user-role.entity.js';
-import { Role } from '../entities/role.entity.js';
-import { User } from '../../user/entities/user.entity.js';
-import { env } from '../../../config/env.js';
 import { addDays, isBefore } from 'date-fns';
 import { IsNull } from 'typeorm';
+import { BaseService } from '../../../common/base/base.service.js';
+import { AppError } from '../../../common/exceptions/app-error.js';
+import { EmailService } from '../../../common/services/email.service.js';
+import { cryptoUtils } from '../../../common/utils/crypto.utils.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { env } from '../../../config/env.js';
 import {
   ProjectMember,
   ProjectRole,
 } from '../../project/entities/project-member.entity.js';
+import { User } from '../../user/entities/user.entity.js';
+import { Invitation, InvitationStatus } from '../entities/invitation.entity.js';
+import {
+  MemberStatus,
+  OrganizationMember,
+} from '../entities/organization-member.entity.js';
+import { Role } from '../entities/role.entity.js';
+import { UserRole } from '../entities/user-role.entity.js';
 
 export class InvitationService extends BaseService {
   private repo = AppDataSource.getRepository(Invitation);
@@ -35,7 +35,6 @@ export class InvitationService extends BaseService {
       const memberRepo = AppDataSource.getRepository(OrganizationMember);
       const roleRepo = AppDataSource.getRepository(Role);
 
-      // Seat limit check
       const sub = await AppDataSource.getRepository('subscriptions').findOne({
         where: { organizationId: data.organizationId },
       });
@@ -283,8 +282,6 @@ export class InvitationService extends BaseService {
         const memberRepo =
           queryRunner.manager.getRepository(OrganizationMember);
 
-        // Re-invite path: restore a previously soft-deleted member rather than
-        // inserting a new row (which would violate the unique(userId, orgId) constraint).
         const existingMember = await memberRepo.findOne({
           where: { userId, organizationId: invitation.organizationId },
           withDeleted: true,
@@ -295,8 +292,7 @@ export class InvitationService extends BaseService {
           await memberRepo.recover(existingMember);
           existingMember.status = MemberStatus.ACTIVE;
           savedMember = await memberRepo.save(existingMember);
-          // Hard-delete stale UserRole rows — softDelete on the member didn't
-          // cascade-delete them, so they'd cause a duplicate key on re-assign.
+
           await queryRunner.manager.getRepository(UserRole).delete({
             userId,
             organizationId: invitation.organizationId,
@@ -311,7 +307,7 @@ export class InvitationService extends BaseService {
         }
 
         const roleRepo = queryRunner.manager.getRepository(Role);
-        // Prefer org-specific role over system role with same name
+
         const role =
           (await roleRepo.findOneBy({
             name: invitation.role,
@@ -356,7 +352,6 @@ export class InvitationService extends BaseService {
         invitation.status = InvitationStatus.ACCEPTED;
         await queryRunner.manager.save(invitation);
 
-        // Stamp the notification so the UI hides the "Join Team" button
         await queryRunner.query(
           `UPDATE notifications
            SET data = data || '{"invitationStatus":"ACCEPTED"}'::jsonb
@@ -366,7 +361,6 @@ export class InvitationService extends BaseService {
 
         await queryRunner.commitTransaction();
 
-        // Sync Stripe seat quantity now that a new member has joined
         try {
           const { StripeService } =
             await import('../services/stripe.service.js');
@@ -377,7 +371,6 @@ export class InvitationService extends BaseService {
             'Failed to sync Stripe quantity after invitation accept:',
             syncErr,
           );
-          // Non-fatal — don't fail the acceptance
         }
 
         return savedMember;

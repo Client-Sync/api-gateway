@@ -1,18 +1,14 @@
 import { NextFunction, Request, Response, Router } from 'express';
-import { AppDataSource } from '../../config/data-source.js';
 import { AppError } from '../../common/exceptions/app-error.js';
 import { AuthMiddleware } from '../../common/middleware/auth.middleware.js';
 import { SubscriptionMiddleware } from '../../common/middleware/subscription.middleware.js';
-import { ProjectTemplateController } from './controllers/project-template.controller.js';
-import { ProjectTemplateService } from './services/project-template.service.js';
+import { AppDataSource } from '../../config/data-source.js';
 import { ProjectTemplate } from './entities/project-template.entity.js';
+import { ProjectTemplateService } from './services/project-template.service.js';
 
 const router = Router({ mergeParams: true });
-const templateController = new ProjectTemplateController();
 const templateService = new ProjectTemplateService();
 
-// ── GET /organizations/:orgId/templates ──
-// Lists org templates AND system templates (organizationId IS NULL)
 router.get(
   '/:orgId/templates',
   AuthMiddleware.authenticate,
@@ -45,8 +41,6 @@ router.get(
   },
 );
 
-// ── POST /organizations/:orgId/templates ──
-// Create a new template from scratch
 router.post(
   '/:orgId/templates',
   AuthMiddleware.authenticate,
@@ -78,7 +72,6 @@ router.post(
   },
 );
 
-// ── GET /organizations/:orgId/templates/:templateId ──
 router.get(
   '/:orgId/templates/:templateId',
   AuthMiddleware.authenticate,
@@ -111,7 +104,6 @@ router.get(
   },
 );
 
-// ── PATCH /organizations/:orgId/templates/:templateId ──
 router.patch(
   '/:orgId/templates/:templateId',
   AuthMiddleware.authenticate,
@@ -152,7 +144,6 @@ router.patch(
   },
 );
 
-// ── DELETE /organizations/:orgId/templates/:templateId ──
 router.delete(
   '/:orgId/templates/:templateId',
   AuthMiddleware.authenticate,
@@ -176,8 +167,6 @@ router.delete(
   },
 );
 
-// ── POST /organizations/:orgId/projects/:projectId/save-as-template ──
-// Snapshot an existing project's tasks into a new template
 router.post(
   '/:orgId/projects/:projectId/save-as-template',
   AuthMiddleware.authenticate,
@@ -210,8 +199,6 @@ router.post(
   },
 );
 
-// ── POST /organizations/:orgId/templates/:templateId/create-project ──
-// Create a new project pre-populated from a template
 router.post(
   '/:orgId/templates/:templateId/create-project',
   AuthMiddleware.authenticate,

@@ -12,25 +12,13 @@ import { OrganizationRepository } from '../../organization/repositories/organiza
 import { Logger } from '../../../common/logger/logger.js';
 import { UsageCacheService } from '../../../common/services/usage-cache.service.js';
 
-/**
- * Fix #16: Trial Expiration Scheduler
- *
- * Runs every hour to check for subscriptions where:
- *   - status = TRIALING
- *   - currentPeriodEnd < NOW
- *
- * Auto-downgrades them to FREE and notifies the org owner.
- *
- * Also sends a reminder email 3 days before trial expires.
- */
 export class TrialExpirationService {
   private intervalId: ReturnType<typeof setInterval> | null = null;
-  private readonly CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+  private readonly CHECK_INTERVAL_MS = 60 * 60 * 1000;
   private readonly REMINDER_DAYS_BEFORE = 3;
 
   startScheduler() {
     Logger.info('[TrialExpiration] Scheduler started — checking every hour');
-    // Run immediately on startup, then on interval
     this.checkExpiredTrials().catch((err) =>
       Logger.error('[TrialExpiration] Initial check failed:', err),
     );
@@ -53,7 +41,6 @@ export class TrialExpirationService {
     const subRepo = AppDataSource.getRepository(Subscription);
     const now = new Date();
 
-    // ── 1. Expire trials that have passed their period end ──
     const expiredTrials = await subRepo.find({
       where: {
         status: SubscriptionStatus.TRIALING,
@@ -138,7 +125,10 @@ export class TrialExpirationService {
         data: { trialExpired: true },
       });
     } catch (err) {
-      Logger.error(`[TrialExpiration] Failed to notify org ${organizationId}:`, err);
+      Logger.error(
+        `[TrialExpiration] Failed to notify org ${organizationId}:`,
+        err,
+      );
     }
   }
 
@@ -149,7 +139,8 @@ export class TrialExpirationService {
       if (!owner?.user) return;
 
       const daysLeft = Math.ceil(
-        ((sub.currentPeriodEnd?.getTime() ?? 0) - Date.now()) / (24 * 60 * 60 * 1000),
+        ((sub.currentPeriodEnd?.getTime() ?? 0) - Date.now()) /
+          (24 * 60 * 60 * 1000),
       );
 
       const emailService = new EmailService();

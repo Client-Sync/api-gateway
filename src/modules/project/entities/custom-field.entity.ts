@@ -22,10 +22,10 @@ export class CustomField extends BaseEntity {
   type!: CustomFieldType;
 
   @Column('simple-array', { nullable: true })
-  options?: string[]; // Valid strings for SELECT dropdown fields
+  options?: string[];
 
   @Column({ name: 'project_id', type: 'uuid', nullable: true })
-  projectId?: string; // Nullable to support organization-wide fields
+  projectId?: string;
 
   @ManyToOne(() => Project, { nullable: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'project_id' })

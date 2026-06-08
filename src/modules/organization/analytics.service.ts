@@ -1,13 +1,8 @@
-import { AppDataSource } from '../../config/data-source.js';
 import { BaseService } from '../../common/base/base.service.js';
 import { AppError } from '../../common/exceptions/app-error.js';
+import { AppDataSource } from '../../config/data-source.js';
 
 export class AnalyticsService extends BaseService {
-  /**
-   * Aggregate task counts per active member in the organization.
-   * Uses task_assignees join table so multi-assignee tasks are counted per assignee.
-   * Falls back to tasks.assignee_id for tasks not in task_assignees.
-   */
   async getMemberWorkload(orgId: string) {
     return this.safeExecute(async () => {
       const rows: Array<{
@@ -20,7 +15,7 @@ export class AnalyticsService extends BaseService {
         in_progress: string;
         done: string;
         total: string;
-        projects: string; // comma-separated project ids
+        projects: string;
       }> = await AppDataSource.query(
         `
         SELECT
@@ -70,16 +65,8 @@ export class AnalyticsService extends BaseService {
     }, 'AnalyticsService.getMemberWorkload');
   }
 
-  /**
-   * Org-wide analytics:
-   *  - taskCompletionTrend: last 30 days grouped by day
-   *  - projectHealth: per project summary
-   *  - topContributors: top 5 members by completed tasks
-   *  - overdueCount, totalTasks, completedThisWeek
-   */
   async getOrgAnalytics(orgId: string, startDate?: string, endDate?: string) {
     return this.safeExecute(async () => {
-      // --- Task completion trend (last 30 days unless overridden) ---
       const trendStart = startDate
         ? new Date(startDate)
         : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -118,7 +105,6 @@ export class AnalyticsService extends BaseService {
         ],
       );
 
-      // --- Project health ---
       const healthRows: Array<{
         project_id: string;
         name: string;
@@ -151,7 +137,6 @@ export class AnalyticsService extends BaseService {
         [orgId],
       );
 
-      // --- Top contributors (top 5 by completed tasks) ---
       const topRows: Array<{
         member_id: string;
         user_id: string;
@@ -182,7 +167,6 @@ export class AnalyticsService extends BaseService {
         [orgId],
       );
 
-      // --- Aggregate scalar stats ---
       const statsRows: Array<{
         total_tasks: string;
         overdue_count: string;
@@ -240,12 +224,8 @@ export class AnalyticsService extends BaseService {
     }, 'AnalyticsService.getOrgAnalytics');
   }
 
-  /**
-   * Full profile for a single member: roles, assigned projects, task stats, recent activity.
-   */
   async getMemberProfile(orgId: string, memberId: string) {
     return this.safeExecute(async () => {
-      // --- Member base info + roles ---
       const memberRows: Array<{
         member_id: string;
         user_id: string;
@@ -283,7 +263,6 @@ export class AnalyticsService extends BaseService {
         .map((r) => r.role_name)
         .filter((n): n is string => n !== null);
 
-      // --- Assigned projects ---
       const projectRows: Array<{ id: string; name: string; status: string }> =
         await AppDataSource.query(
           `
@@ -302,7 +281,6 @@ export class AnalyticsService extends BaseService {
           [orgId, memberId],
         );
 
-      // --- Task stats ---
       const taskStatsRows: Array<{
         total: string;
         completed: string;
@@ -333,7 +311,6 @@ export class AnalyticsService extends BaseService {
         overdue: '0',
       };
 
-      // --- Recent activity (last 10 records for this user in this org) ---
       const activityRows: Array<{
         id: string;
         action: string;

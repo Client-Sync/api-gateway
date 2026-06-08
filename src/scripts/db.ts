@@ -15,7 +15,7 @@ const askQuestion = (query: string): Promise<string> => {
     rl.question(query, (ans) => {
       rl.close();
       resolve(ans.trim());
-    })
+    }),
   );
 };
 
@@ -75,8 +75,7 @@ Commands:
 
 async function handleStatus() {
   console.log('📊 Database Status & Row Counts:');
-  
-  // Get all tables in public schema
+
   const tablesResult = await AppDataSource.query(`
     SELECT table_name 
     FROM information_schema.tables 
@@ -92,7 +91,9 @@ async function handleStatus() {
 
   for (const row of tablesResult) {
     const tableName = row.table_name;
-    const countResult = await AppDataSource.query(`SELECT COUNT(*) as count FROM "${tableName}"`);
+    const countResult = await AppDataSource.query(
+      `SELECT COUNT(*) as count FROM "${tableName}"`,
+    );
     console.log(`  🔹 ${tableName.padEnd(30)} : ${countResult[0].count} rows`);
   }
 }
@@ -111,9 +112,13 @@ async function handleSeed() {
 
 async function handleReset() {
   console.log('⚠️  WARNING: Database Reset Command');
-  
-  const delDataAns = await askQuestion('❓ Do you want to delete all transactional data (projects, tasks, sprints, comments, time logs)? (y/N): ');
-  const delUsersAns = await askQuestion('❓ Do you want to delete all users, roles, organizations, and subscriptions as well? (y/N): ');
+
+  const delDataAns = await askQuestion(
+    '❓ Do you want to delete all transactional data (projects, tasks, sprints, comments, time logs)? (y/N): ',
+  );
+  const delUsersAns = await askQuestion(
+    '❓ Do you want to delete all users, roles, organizations, and subscriptions as well? (y/N): ',
+  );
 
   const deleteData = ['y', 'yes'].includes(delDataAns.toLowerCase());
   const deleteUsers = ['y', 'yes'].includes(delUsersAns.toLowerCase());
@@ -124,13 +129,15 @@ async function handleReset() {
   }
 
   if (deleteUsers) {
-    console.log('⏳ Starting complete database reset (Wiping all data, users, and structures)...');
+    console.log(
+      '⏳ Starting complete database reset (Wiping all data, users, and structures)...',
+    );
     const runner = AppDataSource.createQueryRunner();
 
     try {
       console.log('🗑️ Dropping existing public schema...');
       await runner.query('DROP SCHEMA IF EXISTS public CASCADE');
-      
+
       console.log('🏗️ Recreating clean public schema...');
       await runner.query('CREATE SCHEMA public');
       await runner.query('GRANT ALL ON SCHEMA public TO public');
@@ -151,7 +158,9 @@ async function handleReset() {
       throw error;
     }
   } else if (deleteData) {
-    console.log('⏳ Starting transactional data reset (Preserving users, roles, and organizations)...');
+    console.log(
+      '⏳ Starting transactional data reset (Preserving users, roles, and organizations)...',
+    );
     const runner = AppDataSource.createQueryRunner();
 
     try {
@@ -163,8 +172,16 @@ async function handleReset() {
         AND table_type = 'BASE TABLE';
       `);
 
-      const excluded = ['users', 'roles', 'user_roles', 'role_permissions', 'organizations', 'organization_members', 'subscriptions'];
-      
+      const excluded = [
+        'users',
+        'roles',
+        'user_roles',
+        'role_permissions',
+        'organizations',
+        'organization_members',
+        'subscriptions',
+      ];
+
       console.log('🗑️ Wiping transaction tables (cascading)...');
       for (const row of tablesResult) {
         const tableName = row.table_name;
@@ -175,7 +192,9 @@ async function handleReset() {
       }
 
       await runner.release();
-      console.log('🏆 Transactional data wiped successfully! Users, roles, and organizations remain intact.');
+      console.log(
+        '🏆 Transactional data wiped successfully! Users, roles, and organizations remain intact.',
+      );
     } catch (error) {
       console.error('❌ Failed to reset transactional data:', error);
       await runner.release();

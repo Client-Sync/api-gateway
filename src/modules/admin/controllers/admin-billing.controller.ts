@@ -60,7 +60,6 @@ export class AdminBillingController extends BaseController {
       let plan = await planRepo.findOne({ where: { name } });
 
       if (plan) {
-        // Update
         planRepo.merge(plan, {
           basePriceCents,
           includedSeats,
@@ -76,7 +75,6 @@ export class AdminBillingController extends BaseController {
         });
         plan = await planRepo.save(plan);
       } else {
-        // Create
         plan = planRepo.create({
           name,
           basePriceCents,
@@ -106,7 +104,7 @@ export class AdminBillingController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const id = req.params.id as string; // Organization UUID
+      const id = req.params.id as string;
       const {
         storagePolicyOverride,
         maxOverageCapOverrideCents,
@@ -123,7 +121,6 @@ export class AdminBillingController extends BaseController {
         throw new AppError('Subscription not found for this organization', 404);
       }
 
-      // Update override fields
       if (storagePolicyOverride !== undefined)
         sub.storagePolicyOverride = storagePolicyOverride;
       if (maxOverageCapOverrideCents !== undefined)
@@ -147,8 +144,8 @@ export class AdminBillingController extends BaseController {
 
   refundInvoice = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const id = req.params.id as string; // Stripe Invoice ID or Payment Intent ID
-      const { amountCents } = req.body; // Optional partial refund
+      const id = req.params.id as string;
+      const { amountCents } = req.body;
 
       const refundParams: Stripe.RefundCreateParams = {};
       if (id.startsWith('pi_')) {
@@ -156,7 +153,6 @@ export class AdminBillingController extends BaseController {
       } else if (id.startsWith('ch_')) {
         refundParams.charge = id as string;
       } else {
-        // If it is an invoice ID, we retrieve the invoice to get the charge ID
         const invoiceObj = await this.stripe.invoices.retrieve(id as string);
         if (!(invoiceObj as any).charge) {
           throw new AppError('No charge associated with this invoice', 400);
@@ -183,7 +179,6 @@ export class AdminBillingController extends BaseController {
     try {
       const subRepo = AppDataSource.getRepository(Subscription);
 
-      // Load active subscriptions with cadence and quantity for accurate MRR
       const activeSubs = await subRepo
         .createQueryBuilder('sub')
         .select(['sub.plan', 'sub.cadence', 'sub.quantity', 'sub.status'])
@@ -206,8 +201,6 @@ export class AdminBillingController extends BaseController {
         planPriceMap[p.name.toUpperCase()] = p.basePriceCents / 100;
       }
 
-      // MRR = sum of monthly-equivalent revenue per active subscription
-      // Yearly subs contribute price/12 per seat per month
       let mrr = 0;
       for (const sub of activeSubs) {
         const planName = (sub.sub_plan || '').toUpperCase();

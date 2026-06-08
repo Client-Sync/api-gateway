@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { ActivityController } from '../controllers/activity.controller.js';
-import { AnalyticsController } from '../controllers/analytics.controller.js';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
 import { SubscriptionMiddleware } from '../../../common/middleware/subscription.middleware.js';
+import { ActivityController } from '../controllers/activity.controller.js';
+import { AnalyticsController } from '../controllers/analytics.controller.js';
 
 const router = Router();
 const controller = new ActivityController();
@@ -44,7 +44,6 @@ router.post(
   controller.verifyIntegrity,
 );
 
-// GET /organizations/:id/audit-logs/export?format=csv&startDate=&endDate=&action=&resourceType=
 router.get(
   '/:id/audit-logs/export',
   AuthMiddleware.authenticate,

@@ -1,13 +1,13 @@
-import { randomUUID } from 'node:crypto';
 import { addDays, isBefore } from 'date-fns';
+import { randomUUID } from 'node:crypto';
 import { IsNull } from 'typeorm';
 import { BaseService } from '../../common/base/base.service.js';
 import { AppError } from '../../common/exceptions/app-error.js';
 import { AppDataSource } from '../../config/data-source.js';
 import { InviteLink } from './entities/invite-link.entity.js';
 import {
-  OrganizationMember,
   MemberStatus,
+  OrganizationMember,
 } from './entities/organization-member.entity.js';
 import { Role } from './entities/role.entity.js';
 import { UserRole } from './entities/user-role.entity.js';
@@ -30,7 +30,6 @@ export class InviteLinkService extends BaseService {
         throw new AppError('Role not found in this organization', 404);
       }
 
-      // Deactivate any previously active link for this org
       await this.repo.update(
         { organizationId: orgId, isActive: true },
         { isActive: false },
@@ -62,7 +61,6 @@ export class InviteLinkService extends BaseService {
         throw new AppError('No active invite link found', 404);
       }
 
-      // Auto-expire if past expiry date
       if (isBefore(link.expiresAt, new Date())) {
         link.isActive = false;
         await this.repo.save(link);
@@ -135,7 +133,7 @@ export class InviteLinkService extends BaseService {
           await txMemberRepo.recover(existingMember);
           existingMember.status = MemberStatus.ACTIVE;
           savedMember = await txMemberRepo.save(existingMember);
-          // Remove stale role rows that would violate the unique constraint on re-assign
+
           await txUserRoleRepo.delete({
             userId,
             organizationId: link.organizationId,
@@ -150,7 +148,6 @@ export class InviteLinkService extends BaseService {
           );
         }
 
-        // Resolve role — prefer org-specific, fall back to system role with same id
         const role =
           (await roleRepo.findOne({
             where: { id: link.roleId, organizationId: link.organizationId },
@@ -170,12 +167,10 @@ export class InviteLinkService extends BaseService {
           );
         }
 
-        // Increment usage count
         await queryRunner.manager
           .getRepository(InviteLink)
           .increment({ id: link.id }, 'usageCount', 1);
 
-        // Auto-deactivate if max usages now reached
         if (link.maxUsages !== null && link.usageCount + 1 >= link.maxUsages) {
           await queryRunner.manager
             .getRepository(InviteLink)
@@ -184,7 +179,6 @@ export class InviteLinkService extends BaseService {
 
         await queryRunner.commitTransaction();
 
-        // Non-fatal Stripe seat sync
         try {
           const { StripeService } =
             await import('./services/stripe.service.js');

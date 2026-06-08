@@ -2,16 +2,16 @@ import { NextFunction, Request, Response } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { Logger } from '../../../common/logger/logger.js';
-import { AuthService } from '../services/auth.service.js';
-import { ActivityService } from '../../activity/services/activity.service.js';
-import { AppDataSource } from '../../../config/data-source.js';
-import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
-import { User } from '../../user/entities/user.entity.js';
 import {
-  setAuthCookies,
   clearAuthCookies,
   getRefreshTokenFromRequest,
+  setAuthCookies,
 } from '../../../common/utils/auth-cookies.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { ActivityService } from '../../activity/services/activity.service.js';
+import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
+import { User } from '../../user/entities/user.entity.js';
+import { AuthService } from '../services/auth.service.js';
 
 export class AuthController extends BaseController {
   private readonly service = new AuthService();
@@ -27,6 +27,7 @@ export class AuthController extends BaseController {
   ) => {
     try {
       const activityService = new ActivityService();
+
       let orgId: string | undefined;
       let finalUserId = userId;
 
@@ -112,8 +113,6 @@ export class AuthController extends BaseController {
 
       const result = await this.service.login(req.body);
 
-      // Set httpOnly cookies — tokens are NOT in the response body for browser clients.
-      // API clients (mobile, third-party) still receive tokens in the body.
       setAuthCookies(
         res,
         result.tokens!.accessToken,
@@ -146,7 +145,6 @@ export class AuthController extends BaseController {
     try {
       this.logger.info('POST /auth/refresh');
 
-      // Accept token from cookie (browser) or body (API clients)
       const refreshToken = getRefreshTokenFromRequest(req);
       const { deviceId } = req.body;
 
@@ -156,7 +154,6 @@ export class AuthController extends BaseController {
 
       const result = await this.service.refreshToken(refreshToken, deviceId);
 
-      // Rotate cookies
       setAuthCookies(
         res,
         result.tokens.accessToken,

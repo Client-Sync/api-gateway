@@ -91,7 +91,6 @@ const workflowStatusController = Container.resolve(WorkflowStatusController);
 const widgetController = Container.resolve(DashboardWidgetController);
 const importController = Container.resolve(ProjectImportController);
 
-// FIX #10: Strict rate limiter for token generation (5 requests per minute per IP)
 const tokenRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 5,
@@ -187,7 +186,6 @@ router.post(
   controller.create,
 );
 
-// ── Project Templates ──
 router.get(
   '/:orgId/projects/templates',
   AuthMiddleware.authenticate,
@@ -360,7 +358,6 @@ router.post(
   taskController.create,
 );
 
-// Bulk update MUST come before /:id routes
 router.patch(
   '/:orgId/projects/:projectId/tasks/bulk',
   AuthMiddleware.authenticate,
@@ -407,7 +404,6 @@ router.delete(
   taskController.delete,
 );
 
-// ── Labels ──
 router.get(
   '/:orgId/projects/:projectId/labels',
   AuthMiddleware.authenticate,
@@ -464,7 +460,6 @@ router.delete(
   labelController.removeFromTask,
 );
 
-// ── Time Entries ──
 router.get(
   '/:orgId/projects/:projectId/tasks/:taskId/time-entries',
   AuthMiddleware.authenticate,
@@ -505,7 +500,6 @@ router.delete(
   timeEntryController.delete,
 );
 
-// ── Task Dependencies ──
 router.get(
   '/:orgId/projects/:projectId/tasks/:taskId/dependencies',
   AuthMiddleware.authenticate,
@@ -530,7 +524,6 @@ router.delete(
   dependencyController.delete,
 );
 
-// ── Task History ──
 router.get(
   '/:orgId/projects/:projectId/tasks/:taskId/history',
   AuthMiddleware.authenticate,
@@ -539,7 +532,6 @@ router.get(
   taskHistoryController.list,
 );
 
-// ── Task Checklists ──
 router.get(
   '/:orgId/projects/:projectId/tasks/:taskId/checklists',
   AuthMiddleware.authenticate,
@@ -572,7 +564,6 @@ router.delete(
   checklistController.delete,
 );
 
-// ── Project Saved Views ──
 router.get(
   '/:orgId/projects/:projectId/saved-views',
   AuthMiddleware.authenticate,
@@ -745,9 +736,6 @@ router.delete(
   memberController.leave,
 );
 
-// ── Project-level permission overrides ───────────────────────────────────────
-// Only org Admins/Owners can manage project-level overrides.
-
 router.get(
   '/:orgId/projects/:projectId/permissions',
   AuthMiddleware.authenticate,
@@ -902,7 +890,6 @@ router.post(
   meetingController.stopRecording,
 );
 
-// iCal export — public-ish (authenticated, no feature gate — convenience feature)
 router.get(
   '/:orgId/projects/:projectId/meetings/:meetingId/ical',
   AuthMiddleware.authenticate,
@@ -911,7 +898,6 @@ router.get(
   meetingController.exportIcal,
 );
 
-// Action items CRUD
 router.patch(
   '/:orgId/projects/:projectId/meetings/:meetingId/action-items',
   AuthMiddleware.authenticate,
@@ -923,7 +909,6 @@ router.patch(
   meetingController.updateActionItems,
 );
 
-// Convert action item → task
 router.post(
   '/:orgId/projects/:projectId/meetings/:meetingId/action-items/:itemId/convert',
   AuthMiddleware.authenticate,
@@ -935,7 +920,6 @@ router.post(
   meetingController.convertActionItemToTask,
 );
 
-// ── Sprints ──
 router.get(
   '/:orgId/projects/:projectId/sprints',
   AuthMiddleware.authenticate,
@@ -984,7 +968,6 @@ router.get(
   sprintController.getBurndown,
 );
 
-// ── Custom Fields ──
 router.get(
   '/:orgId/projects/:projectId/custom-fields',
   AuthMiddleware.authenticate,
@@ -1051,7 +1034,6 @@ router.post(
   customFieldController.updateValues,
 );
 
-// ── Automations ──
 router.get(
   '/:orgId/projects/:projectId/automations',
   AuthMiddleware.authenticate,
@@ -1096,7 +1078,6 @@ router.delete(
   automationController.delete,
 );
 
-// ── Gantt Chart ──
 router.get(
   '/:orgId/projects/:projectId/gantt',
   AuthMiddleware.authenticate,
@@ -1124,7 +1105,6 @@ router.get(
   ganttController.getCriticalPath,
 );
 
-// ── Workflow Statuses ──
 router.get(
   '/:orgId/projects/:projectId/workflow-statuses',
   AuthMiddleware.authenticate,
@@ -1173,7 +1153,6 @@ router.post(
   workflowStatusController.reorder,
 );
 
-// ── Dashboard Widgets ──
 router.get(
   '/:orgId/widgets',
   AuthMiddleware.authenticate,
@@ -1212,7 +1191,6 @@ router.delete(
   widgetController.delete,
 );
 
-// ── Invoice PDF ──
 router.get(
   '/:orgId/projects/:projectId/invoices/:invoiceId/pdf',
   AuthMiddleware.authenticate,
@@ -1231,7 +1209,6 @@ router.get(
   invoiceController.downloadPdf,
 );
 
-// ── Project Import ──
 router.post(
   '/:orgId/projects/import/jira',
   AuthMiddleware.authenticate,
@@ -1256,7 +1233,6 @@ router.post(
   importController.importCsv,
 );
 
-// ── Global Search ──
 router.get(
   '/:orgId/search/global',
   AuthMiddleware.authenticate,
@@ -1264,7 +1240,6 @@ router.get(
   searchController.globalSearch,
 );
 
-// ── Milestones ──
 const milestoneService = new MilestoneService();
 
 router.get(
@@ -1340,7 +1315,6 @@ router.delete(
   },
 );
 
-// ── Member Role Change ──
 const projectMemberService = new ProjectMemberService();
 
 router.patch(
@@ -1366,7 +1340,6 @@ router.patch(
   },
 );
 
-// ── Leave Project ──
 router.post(
   '/:orgId/projects/:projectId/members/leave',
   AuthMiddleware.authenticate,
@@ -1387,7 +1360,6 @@ router.post(
   },
 );
 
-// ── Task Watch ──
 const taskService = new TaskService();
 
 router.post(
@@ -1422,7 +1394,6 @@ router.delete(
   },
 );
 
-// ── Invoice Actions ──
 const invoiceService = new InvoiceService();
 
 router.patch(
@@ -1459,7 +1430,6 @@ router.post(
   },
 );
 
-// ── Project Health ──
 router.get(
   '/:orgId/projects/:projectId/health',
   AuthMiddleware.authenticate,
@@ -1526,7 +1496,6 @@ router.get(
   },
 );
 
-// ── Automation Runs ──
 router.get(
   '/:orgId/projects/:projectId/automation-runs',
   AuthMiddleware.authenticate,
@@ -1553,7 +1522,6 @@ router.get(
   },
 );
 
-// ── Sprint Velocity ──
 router.get(
   '/:orgId/projects/:projectId/sprints/velocity',
   AuthMiddleware.authenticate,

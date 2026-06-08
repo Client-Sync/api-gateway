@@ -168,10 +168,8 @@ export class TaskController extends BaseController {
         `attachment; filename="project-${req.params.projectId as string}-tasks.csv"`,
       );
 
-      // Write headers
       res.write(headers.map(escapeCsvValue).join(',') + '\n');
 
-      // Stream rows
       for (const row of rows) {
         res.write(row.map(escapeCsvValue).join(',') + '\n');
       }

@@ -33,7 +33,6 @@ export class Invoice extends BaseEntity {
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   amount!: number;
 
-  // Fix #27: Multi-currency support
   @Column({ type: 'varchar', length: 3, default: 'USD' })
   currency!: string;
 

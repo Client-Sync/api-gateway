@@ -16,16 +16,13 @@ interface GanttTask {
   assignees: string[];
   dependencies: string[];
   sprintId: string | null;
-  progress: number; // 0-100
+  progress: number;
   parentId: string | null;
 }
 
 export class GanttService {
   private taskRepo = AppDataSource.getRepository(Task);
 
-  /**
-   * Get all tasks for a project formatted for Gantt chart rendering.
-   */
   async getGanttData(
     projectId: string,
     organizationId: string,
@@ -35,7 +32,6 @@ export class GanttService {
       order: { sortOrder: 'ASC', createdAt: 'ASC' },
     });
 
-    // Fetch all assignees for all tasks
     const allAssigneeIds = Array.from(
       new Set(tasks.flatMap((t) => t.assigneeIds || []).filter((id) => !!id)),
     );
@@ -56,7 +52,6 @@ export class GanttService {
       );
     }
 
-    // Fetch all task dependencies in this organization
     const dependencyRepo = AppDataSource.getRepository(TaskDependency);
     const allDependencies = await dependencyRepo.find({
       where: { organizationId },
@@ -96,9 +91,6 @@ export class GanttService {
     });
   }
 
-  /**
-   * Update task dates from Gantt drag-and-drop.
-   */
   async updateTaskDates(
     taskId: string,
     organizationId: string,
@@ -114,22 +106,17 @@ export class GanttService {
     );
   }
 
-  /**
-   * Get critical path — tasks with dependencies that form the longest chain.
-   */
   async getCriticalPath(
     projectId: string,
     organizationId: string,
   ): Promise<string[]> {
     const ganttData = await this.getGanttData(projectId, organizationId);
 
-    // Build adjacency list
     const depMap = new Map<string, string[]>();
     for (const task of ganttData) {
       depMap.set(task.id, task.dependencies);
     }
 
-    // Find longest path using topological sort
     const visited = new Set<string>();
     const distances = new Map<string, number>();
     const path = new Map<string, string | null>();
@@ -164,7 +151,6 @@ export class GanttService {
       dfs(task.id);
     }
 
-    // Find the task with longest distance
     let endTask = '';
     let maxDist = 0;
     for (const [taskId, dist] of distances) {
@@ -174,7 +160,6 @@ export class GanttService {
       }
     }
 
-    // Reconstruct path
     const criticalPath: string[] = [];
     let current: string | null = endTask;
     while (current) {

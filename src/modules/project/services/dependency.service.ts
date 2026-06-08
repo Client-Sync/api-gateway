@@ -4,7 +4,6 @@ import {
   DependencyType,
 } from '../entities/task-dependency.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
-// AppDataSource is used directly for the recursive CTE query
 
 export class DependencyService extends BaseService {
   private repo = AppDataSource.getRepository(TaskDependency);
@@ -33,7 +32,6 @@ export class DependencyService extends BaseService {
         throw new Error('A task cannot depend on itself');
       }
 
-      // Check for existing identical dependency
       const existing = await this.repo.findOne({
         where: {
           taskId: data.taskId,
@@ -44,7 +42,6 @@ export class DependencyService extends BaseService {
       });
       if (existing) return existing;
 
-      // Cycle detection: If this is a blocking/blocked dependency, ensure it does not create a cycle
       if (
         data.type === DependencyType.BLOCKS ||
         data.type === DependencyType.IS_BLOCKED_BY
@@ -65,7 +62,6 @@ export class DependencyService extends BaseService {
       const dependency = this.repo.create(data);
       const saved = await this.repo.save(dependency);
 
-      // Create inverse dependency to maintain synchronization
       const inverseType =
         data.type === DependencyType.BLOCKS
           ? DependencyType.IS_BLOCKED_BY
@@ -121,18 +117,12 @@ export class DependencyService extends BaseService {
     }, 'DependencyService.delete');
   }
 
-  /**
-   * Uses a single recursive CTE to walk the full dependency graph in one round-trip.
-   * Returns true if adding (taskId → dependsOnTaskId) would form a cycle.
-   */
   private async checkForCycle(
     taskId: string,
     dependsOnTaskId: string,
     type: string,
     organizationId: string,
   ): Promise<boolean> {
-    // Determine which direction to walk: if we're adding A BLOCKS B,
-    // a cycle exists if B already (directly or transitively) BLOCKS A.
     const startNode = type === DependencyType.BLOCKS ? dependsOnTaskId : taskId;
     const targetNode =
       type === DependencyType.BLOCKS ? taskId : dependsOnTaskId;

@@ -1,13 +1,7 @@
-import { AppDataSource } from '../../../config/data-source.js';
 import { Logger } from '../../../common/logger/logger.js';
+import { AppDataSource } from '../../../config/data-source.js';
 import { emailQueue } from '../../../config/queue.js';
 
-/**
- * Weekly summary reports — runs every Monday at 8am UTC.
- * Sends a "last week's activity" email to all org admins/owners.
- *
- * Triggered by the MaintenanceScheduler (or a dedicated cron).
- */
 export class ReportScheduler {
   private intervalHandle?: ReturnType<typeof setInterval>;
 
@@ -30,7 +24,7 @@ export class ReportScheduler {
       this.sendWeeklyReports().catch((err) =>
         Logger.error('[ReportScheduler] Failed to send weekly reports', err),
       );
-      // Re-schedule for the following week
+
       this.intervalHandle = setInterval(
         () => this.sendWeeklyReports(),
         7 * 24 * 60 * 60 * 1000,
@@ -41,7 +35,7 @@ export class ReportScheduler {
   private msUntilNextMonday8am(): number {
     const now = new Date();
     const next = new Date(now);
-    // Advance to Monday (day 1)
+
     const daysUntilMonday = (1 - now.getUTCDay() + 7) % 7 || 7;
     next.setUTCDate(now.getUTCDate() + daysUntilMonday);
     next.setUTCHours(8, 0, 0, 0);
@@ -64,7 +58,6 @@ export class ReportScheduler {
       );
 
       for (const org of orgs) {
-        // Get admins/owners of this org
         const admins = await AppDataSource.query(
           `
           SELECT u.id, u.email, u.name
@@ -78,7 +71,6 @@ export class ReportScheduler {
           [org.id],
         );
 
-        // Get last-week stats
         const lastWeek = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
         const [stats] = await AppDataSource.query(
           `

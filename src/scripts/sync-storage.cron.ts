@@ -1,7 +1,10 @@
 import 'reflect-metadata';
 import Stripe from 'stripe';
 import { AppDataSource } from '../config/data-source.js';
-import { Subscription, SubscriptionStatus } from '../modules/organization/entities/subscription.entity.js';
+import {
+  Subscription,
+  SubscriptionStatus,
+} from '../modules/organization/entities/subscription.entity.js';
 import { Plan } from '../modules/organization/entities/plan.entity.js';
 import { ProjectFile } from '../modules/project/entities/project-file.entity.js';
 import { env } from '../config/env.js';
@@ -23,7 +26,6 @@ async function syncStorageUsage() {
     const planRepo = AppDataSource.getRepository(Plan);
     const fileRepo = AppDataSource.getRepository(ProjectFile);
 
-    // Fetch all active subscriptions
     const activeSubscriptions = await subRepo.find({
       where: [
         { status: SubscriptionStatus.ACTIVE },
@@ -31,20 +33,26 @@ async function syncStorageUsage() {
       ],
     });
 
-    Logger.info(`Found ${activeSubscriptions.length} active/trialing subscriptions to check.`);
+    Logger.info(
+      `Found ${activeSubscriptions.length} active/trialing subscriptions to check.`,
+    );
 
     for (const sub of activeSubscriptions) {
       try {
         if (!sub.stripeSubscriptionId) continue;
 
-        const planDetails = await planRepo.findOne({ where: { name: sub.plan } });
+        const planDetails = await planRepo.findOne({
+          where: { name: sub.plan },
+        });
         if (!planDetails) continue;
 
         // Calculate storage usage
         const storageResult = await fileRepo
           .createQueryBuilder('file')
           .select('SUM(file.size)', 'totalBytes')
-          .where('file.organizationId = :organizationId', { organizationId: sub.organizationId })
+          .where('file.organizationId = :organizationId', {
+            organizationId: sub.organizationId,
+          })
           .getRawOne();
         const totalBytes = parseInt(storageResult?.totalBytes || '0', 10);
 
@@ -55,14 +63,20 @@ async function syncStorageUsage() {
           const overageBytes = totalBytes - quotaBytes;
           const overageGb = Math.ceil(overageBytes / (1024 * 1024 * 1024)); // Round up to nearest GB
 
-          Logger.info(`Org ${sub.organizationId} has ${overageGb} GB storage overage.`);
+          Logger.info(
+            `Org ${sub.organizationId} has ${overageGb} GB storage overage.`,
+          );
 
           // Retrieve Stripe subscription to find the storage item
-          const stripeSub = await stripe.subscriptions.retrieve(sub.stripeSubscriptionId);
+          const stripeSub = await stripe.subscriptions.retrieve(
+            sub.stripeSubscriptionId,
+          );
           // Look for any metered storage item in the subscription
           // If we have a custom metered price ID mapped in env:
           const storageItem = stripeSub.items.data.find(
-            (item) => item.price.recurring?.usage_type === 'metered' || item.price.nickname?.toLowerCase().includes('storage')
+            (item) =>
+              item.price.recurring?.usage_type === 'metered' ||
+              item.price.nickname?.toLowerCase().includes('storage'),
           );
 
           if (storageItem) {
@@ -72,15 +86,21 @@ async function syncStorageUsage() {
                 quantity: overageGb,
                 timestamp: Math.floor(Date.now() / 1000),
                 action: 'set',
-              }
+              },
             );
-            Logger.info(`Successfully synced ${overageGb} GB to Stripe for Org ${sub.organizationId}.`);
+            Logger.info(
+              `Successfully synced ${overageGb} GB to Stripe for Org ${sub.organizationId}.`,
+            );
           } else {
-            Logger.warn(`Stripe subscription ${sub.stripeSubscriptionId} has no metered storage item.`);
+            Logger.warn(
+              `Stripe subscription ${sub.stripeSubscriptionId} has no metered storage item.`,
+            );
           }
         }
       } catch (subErr: any) {
-        Logger.error(`Error syncing storage for Org ${sub.organizationId}: ${subErr.message}`);
+        Logger.error(
+          `Error syncing storage for Org ${sub.organizationId}: ${subErr.message}`,
+        );
       }
     }
 

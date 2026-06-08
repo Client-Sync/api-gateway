@@ -1,21 +1,21 @@
+import { IsNull, LessThan, MoreThanOrEqual, Not } from 'typeorm';
+import { BaseService } from '../../../common/base/base.service.js';
+import { BILLING_CONFIG } from '../../../config/billing.config.js';
 import { AppDataSource } from '../../../config/data-source.js';
-import { Project } from '../../project/entities/project.entity.js';
-import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
 import { ActivityLog } from '../../activity/entities/activity-log.entity.js';
-import { Task, TaskStatus } from '../../project/entities/task.entity.js';
-import {
-  Meeting,
-  MeetingStatus,
-} from '../../project/entities/meeting.entity.js';
+import { OrganizationMember } from '../../organization/entities/organization-member.entity.js';
 import {
   Subscription,
   SubscriptionPlan,
 } from '../../organization/entities/subscription.entity.js';
-import { BILLING_CONFIG } from '../../../config/billing.config.js';
-import { BaseService } from '../../../common/base/base.service.js';
-import { LessThan, MoreThanOrEqual, IsNull, Not } from 'typeorm';
+import {
+  Meeting,
+  MeetingStatus,
+} from '../../project/entities/meeting.entity.js';
+import { Project } from '../../project/entities/project.entity.js';
+import { Task, TaskStatus } from '../../project/entities/task.entity.js';
 
-const STATS_CACHE_TTL = 30; // seconds — short enough to feel live, long enough to absorb storms
+const STATS_CACHE_TTL = 30;
 const STATS_CACHE_PREFIX = 'dashboard-stats:';
 
 export class AnalyticsService extends BaseService {
@@ -26,16 +26,13 @@ export class AnalyticsService extends BaseService {
   private meetingRepo = AppDataSource.getRepository(Meeting);
   private subRepo = AppDataSource.getRepository(Subscription);
 
-  /** Invalidate the cached stats for an org (call on any mutating activity event) */
   static async invalidateCache(organizationId: string): Promise<void> {
     try {
       const { redis } = await import('../../../config/redis.js');
-      // Use a pattern delete — org stats are keyed by org+user
+
       const keys = await redis.keys(`${STATS_CACHE_PREFIX}${organizationId}:*`);
       if (keys.length > 0) await redis.del(...keys);
-    } catch {
-      // Non-critical — continue without cache
-    }
+    } catch {}
   }
 
   async getDashboardStats(
@@ -44,7 +41,6 @@ export class AnalyticsService extends BaseService {
     startDate?: Date,
     endDate?: Date,
   ) {
-    // Date-filtered requests bypass cache (too many cache key combinations)
     const hasDateFilter = !!(startDate || endDate);
 
     if (!hasDateFilter) {
@@ -56,13 +52,10 @@ export class AnalyticsService extends BaseService {
           this.logger.debug(`[AnalyticsService] Cache hit: ${cacheKey}`);
           return JSON.parse(cached);
         }
-      } catch {
-        // fall through to DB
-      }
+      } catch {}
     }
     const now = new Date();
 
-    // 1. Fetch core stats counts in parallel
     const [
       projectCount,
       memberCount,
@@ -111,14 +104,14 @@ export class AnalyticsService extends BaseService {
       }),
       this.subRepo.findOne({ where: { organizationId } }),
       this.projectRepo.find({ where: { organizationId, isArchived: false } }),
-      // Real per-status task counts
+
       AppDataSource.query(
         `SELECT status, COUNT(*)::int AS count FROM tasks
          WHERE organization_id = $1 AND is_archived = false
          GROUP BY status`,
         [organizationId],
       ) as Promise<Array<{ status: string; count: number }>>,
-      // Real per-priority task counts
+
       AppDataSource.query(
         `SELECT priority, COUNT(*)::int AS count FROM tasks
          WHERE organization_id = $1 AND is_archived = false
@@ -127,13 +120,11 @@ export class AnalyticsService extends BaseService {
       ) as Promise<Array<{ priority: string; count: number }>>,
     ]);
 
-    // Calculate status breakdown for projects
     const statusBreakdown = allProjects.reduce((acc: any, p) => {
       acc[p.status] = (acc[p.status] || 0) + 1;
       return acc;
     }, {});
 
-    // 2. Fetch User Tasks & Deadlines (Upcoming, Overdue, Assigned)
     let userTasks = {
       upcoming: [] as Task[],
       overdue: [] as Task[],
@@ -188,7 +179,6 @@ export class AnalyticsService extends BaseService {
       userTasks = { upcoming, overdue, assigned };
     }
 
-    // 3. Fetch Active & Upcoming Meetings
     const activeMeetings = await this.meetingRepo.find({
       where: {
         organizationId,
@@ -201,7 +191,6 @@ export class AnalyticsService extends BaseService {
       } as any,
     });
 
-    // 4. Fetch Active & Recently Active Members
     const activeMembers = await this.memberRepo.find({
       where: { organizationId, deletedAt: IsNull() },
       relations: {
@@ -214,7 +203,6 @@ export class AnalyticsService extends BaseService {
       take: 10,
     });
 
-    // 5. Subscription Plan Status & Usage Limits
     const planName = subscription?.plan || SubscriptionPlan.FREE;
     const planLimits =
       BILLING_CONFIG.LIMITS[planName] ||
@@ -237,10 +225,8 @@ export class AnalyticsService extends BaseService {
       },
     };
 
-    // 6. Generate Smart Insights
     const insights: string[] = [];
 
-    // Insight A: User Tasks Overdue
     if (userId) {
       const overdueCount = await this.taskRepo.count({
         where: {
@@ -258,7 +244,6 @@ export class AnalyticsService extends BaseService {
       }
     }
 
-    // Insight B: Upcoming Meeting Alert
     const fifteenMinutesFromNow = new Date(now.getTime() + 15 * 60 * 1000);
     const meetingSoon = activeMeetings.find(
       (m) =>
@@ -272,7 +257,6 @@ export class AnalyticsService extends BaseService {
       );
     }
 
-    // Insight C: Subscription limit warnings
     if (memberCount >= planLimits.MAX_MEMBERS * 0.8) {
       insights.push(
         `You have reached ${Math.round((memberCount / planLimits.MAX_MEMBERS) * 100)}% of your team members limit. Consider upgrading.`,
@@ -284,7 +268,6 @@ export class AnalyticsService extends BaseService {
       );
     }
 
-    // Convert task status/priority rows to plain objects
     const taskStatusBreakdown: Record<string, number> = {};
     for (const row of taskStatusRows) {
       taskStatusBreakdown[row.status] = Number(row.count);
@@ -312,15 +295,12 @@ export class AnalyticsService extends BaseService {
       insights,
     };
 
-    // Only cache un-filtered results
     if (!hasDateFilter) {
       try {
         const { redis } = await import('../../../config/redis.js');
         const cacheKey = `${STATS_CACHE_PREFIX}${organizationId}:${userId ?? 'anon'}`;
         await redis.setex(cacheKey, STATS_CACHE_TTL, JSON.stringify(result));
-      } catch {
-        // Non-critical
-      }
+      } catch {}
     }
 
     return result;

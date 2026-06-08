@@ -7,7 +7,6 @@ export class ProjectPermissionController extends BaseController {
     super();
   }
 
-  /** GET /organizations/:orgId/projects/:projectId/permissions */
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.listByProject(
@@ -24,7 +23,6 @@ export class ProjectPermissionController extends BaseController {
     }
   };
 
-  /** PUT /organizations/:orgId/projects/:projectId/permissions/:memberId */
   upsert = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { grantedPermissions, deniedPermissions } = req.body;
@@ -44,7 +42,6 @@ export class ProjectPermissionController extends BaseController {
     }
   };
 
-  /** DELETE /organizations/:orgId/projects/:projectId/permissions/:memberId */
   remove = async (req: Request, res: Response, next: NextFunction) => {
     try {
       await this.service.remove(

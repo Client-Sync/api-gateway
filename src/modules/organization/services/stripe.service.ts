@@ -1,33 +1,33 @@
+import { Request } from 'express';
 import Stripe from 'stripe';
-import { env } from '../../../config/env.js';
 import { BaseService } from '../../../common/base/base.service.js';
-import { AppDataSource } from '../../../config/data-source.js';
-import {
-  Subscription,
-  SubscriptionPlan,
-  SubscriptionStatus,
-  SubscriptionCadence,
-} from '../entities/subscription.entity.js';
-import {
-  BILLING_CONFIG,
-  resolvePlanFromPriceId,
-} from '../../../config/billing.config.js';
+import { AppError } from '../../../common/exceptions/app-error.js';
+import { EmailService } from '../../../common/services/email.service.js';
 import {
   getCountryCode,
   isRegionalMarket,
 } from '../../../common/utils/geo.utils.js';
-import { Request } from 'express';
-import { Plan } from '../entities/plan.entity.js';
-import { Project } from '../../project/entities/project.entity.js';
-import { ProjectFile } from '../../project/entities/project-file.entity.js';
-import { OrganizationMember } from '../entities/organization-member.entity.js';
-import { StripeEvent } from '../entities/stripe-event.entity.js';
-import { EmailService } from '../../../common/services/email.service.js';
-import { NotificationService } from '../../activity/services/notification.service.js';
-import { OrganizationRepository } from '../repositories/organization.repository.js';
+import {
+  BILLING_CONFIG,
+  resolvePlanFromPriceId,
+} from '../../../config/billing.config.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { env } from '../../../config/env.js';
 import { NotificationType } from '../../activity/entities/notification.entity.js';
-import { AppError } from '../../../common/exceptions/app-error.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
+import { NotificationService } from '../../activity/services/notification.service.js';
+import { ProjectFile } from '../../project/entities/project-file.entity.js';
+import { Project } from '../../project/entities/project.entity.js';
+import { OrganizationMember } from '../entities/organization-member.entity.js';
+import { Plan } from '../entities/plan.entity.js';
+import { StripeEvent } from '../entities/stripe-event.entity.js';
+import {
+  Subscription,
+  SubscriptionCadence,
+  SubscriptionPlan,
+  SubscriptionStatus,
+} from '../entities/subscription.entity.js';
+import { OrganizationRepository } from '../repositories/organization.repository.js';
 
 export class StripeService extends BaseService {
   private stripe: Stripe;
@@ -50,7 +50,6 @@ export class StripeService extends BaseService {
     req: Request,
     cadence: SubscriptionCadence = SubscriptionCadence.MONTHLY,
   ) {
-    // Validate plan and cadence
     if (!Object.values(SubscriptionPlan).includes(plan)) {
       throw new AppError(`Invalid plan: ${plan}`, 400);
     }
@@ -65,7 +64,6 @@ export class StripeService extends BaseService {
     const countryCode = await getCountryCode(req);
     const useRegional = isRegionalMarket(countryCode);
 
-    // Fix #5: Select the correct Stripe Price ID based on plan + region + cadence
     if (plan === SubscriptionPlan.FREE) {
       throw new AppError('Cannot subscribe to Free plan via checkout', 400);
     }
@@ -89,7 +87,6 @@ export class StripeService extends BaseService {
       );
     }
 
-    // Get current member count for initial quantity
     const memberRepo = AppDataSource.getRepository('organization_members');
     const memberCount = await memberRepo.count({ where: { organizationId } });
     const quantity = Math.max(1, memberCount);
@@ -149,11 +146,6 @@ export class StripeService extends BaseService {
     return session.url;
   }
 
-  /**
-   * Directly verify a completed checkout session with Stripe and sync the subscription.
-   * This is the primary mechanism for updating the subscription after checkout —
-   * it works in local dev where webhooks can't reach localhost.
-   */
   async verifyCheckoutSession(sessionId: string, organizationId: string) {
     this.logger.info(
       `Verifying checkout session: ${sessionId} for org: ${organizationId}`,
@@ -161,7 +153,6 @@ export class StripeService extends BaseService {
 
     const session = await this.stripe.checkout.sessions.retrieve(sessionId);
 
-    // Validate the session belongs to this organization
     if (session.metadata?.organizationId !== organizationId) {
       throw new AppError('Session does not belong to this organization', 403);
     }
@@ -191,12 +182,10 @@ export class StripeService extends BaseService {
       `Successfully verified and synced subscription for org: ${organizationId}`,
     );
 
-    // Return the updated subscription data
     const result = await this.getSubscription(organizationId);
     return { verified: true, subscription: result };
   }
 
-  /** Preview what the user will be charged when upgrading mid-cycle */
   async previewProration(
     organizationId: string,
     newPlan: string,
@@ -364,7 +353,7 @@ export class StripeService extends BaseService {
         ],
         mode: 'payment',
         payment_intent_data: {
-          application_fee_amount: Math.round(amountInCents * 0.015), // 1.5% platform fee split
+          application_fee_amount: Math.round(amountInCents * 0.015),
         },
         success_url: `${env.frontendUrl}/portal/${slug}/project/${invoice.projectId}?invoice_success=true`,
         cancel_url: `${env.frontendUrl}/portal/${slug}/project/${invoice.projectId}?invoice_canceled=true`,
@@ -391,7 +380,6 @@ export class StripeService extends BaseService {
 
     if (!sub) return null;
 
-    // Load Plan to fetch current configuration
     const planRepo = AppDataSource.getRepository(Plan);
     let planDetails = await planRepo.findOne({ where: { name: sub.plan } });
     if (!planDetails) {
@@ -409,7 +397,6 @@ export class StripeService extends BaseService {
           )
         : null;
 
-    // Sum storage bytes
     const fileRepo = AppDataSource.getRepository(ProjectFile);
     const storageResult = await fileRepo
       .createQueryBuilder('file')
@@ -455,7 +442,6 @@ export class StripeService extends BaseService {
         })),
       };
     } catch (err: any) {
-      // Expected when trialing with no payment method — not a real error
       this.logger.debug(
         `No upcoming invoice for org ${organizationId}: ${err.message}`,
       );
@@ -581,7 +567,7 @@ export class StripeService extends BaseService {
       case 'checkout.session.expired': {
         const session = event.data.object as Stripe.Checkout.Session;
         this.logger.info(`Checkout session expired: ${session.id}`);
-        // Log for analytics; no state change needed
+
         break;
       }
       case 'customer.subscription.updated':
@@ -628,14 +614,12 @@ export class StripeService extends BaseService {
 
     if (!sub) return;
 
-    // Reset PAST_DUE → ACTIVE on successful retry payment
     if (sub.status === SubscriptionStatus.PAST_DUE) {
       sub.status = SubscriptionStatus.ACTIVE;
     }
     sub.dunningCount = 0;
     sub.isResourceLocked = false;
 
-    // Update period end if available
     const stripeSub = await this.stripe.subscriptions.retrieve(stripeSubId);
     sub.currentPeriodEnd = new Date(
       (stripeSub as any).current_period_end * 1000,
@@ -653,7 +637,6 @@ export class StripeService extends BaseService {
       },
     });
 
-    // Send receipt email (include BDT equivalent for BD orgs)
     const orgRepo = new OrganizationRepository();
     const owner = await orgRepo.findOwner(sub.organizationId);
     if (owner?.user) {
@@ -684,7 +667,6 @@ export class StripeService extends BaseService {
       sub.status = SubscriptionStatus.PAST_DUE;
       sub.dunningCount = (sub.dunningCount ?? 0) + 1;
 
-      // If payment fails 3 or more times, trigger resource lock (freeze workspace)
       if (sub.dunningCount >= 3) {
         sub.isResourceLocked = true;
       }
@@ -791,7 +773,6 @@ export class StripeService extends BaseService {
     stripeSub: Stripe.Subscription,
     stripeCustomerId: string,
   ) {
-    // Fix #5: Use deterministic price-to-plan mapping instead of a set-based guess
     const priceId = stripeSub.items.data[0].price.id;
     const plan = resolvePlanFromPriceId(priceId);
 
@@ -827,7 +808,6 @@ export class StripeService extends BaseService {
 
     await this.enforcePlanLimits(orgId, plan, sub);
 
-    // Send welcome email for brand new subscriptions
     if (isNew) {
       try {
         const orgRepo = new OrganizationRepository();
@@ -920,7 +900,6 @@ export class StripeService extends BaseService {
     });
     const newQuantity = Math.max(1, count);
 
-    // Check 80% usage threshold for members and send warning email if crossed
     const planLimits = BILLING_CONFIG.LIMITS[sub.plan];
     const maxMembers = planLimits?.MAX_MEMBERS ?? 5;
     if (
@@ -988,11 +967,10 @@ export class StripeService extends BaseService {
         );
         return;
       }
-      // Fix #5: Use deterministic price-to-plan mapping
+
       const priceId = stripeSub.items.data[0].price.id;
       const plan = resolvePlanFromPriceId(priceId);
 
-      // Accurate Stripe → internal status mapping
       const stripeStatus = stripeSub.status;
       let newStatus: SubscriptionStatus;
       if (stripeStatus === 'active') {
@@ -1009,7 +987,6 @@ export class StripeService extends BaseService {
       ) {
         newStatus = SubscriptionStatus.INCOMPLETE;
       } else {
-        // canceled, etc.
         newStatus = SubscriptionStatus.CANCELED;
       }
 
@@ -1028,7 +1005,6 @@ export class StripeService extends BaseService {
 
       await this.subRepo.save(sub);
 
-      // Enforce project/seat limits whenever plan changes (e.g. downgrade via portal)
       if (
         newStatus === SubscriptionStatus.ACTIVE ||
         newStatus === SubscriptionStatus.TRIALING
@@ -1036,7 +1012,6 @@ export class StripeService extends BaseService {
         await this.enforcePlanLimits(sub.organizationId, plan, sub);
       }
 
-      // Send cancellation confirmation when user cancels via portal
       if (!previousCancelAtPeriodEnd && stripeSub.cancel_at_period_end) {
         try {
           const orgRepo = new OrganizationRepository();
@@ -1071,7 +1046,6 @@ export class StripeService extends BaseService {
 
     if (sub?.stripeSubscriptionId) {
       try {
-        // Fix #17: Cancel at period end — user keeps access until billing cycle ends
         await this.stripe.subscriptions.update(sub.stripeSubscriptionId, {
           cancel_at_period_end: true,
         });
@@ -1085,14 +1059,10 @@ export class StripeService extends BaseService {
           `Failed to cancel Stripe subscription for org: ${organizationId}`,
           err,
         );
-        // Continue anyway to allow organization deletion
       }
     }
   }
 
-  /**
-   * Fix #17: Force-cancel (immediate) — only for org deletion or admin override
-   */
   async forceCancel(organizationId: string) {
     const sub = await this.subRepo.findOne({
       where: { organizationId },

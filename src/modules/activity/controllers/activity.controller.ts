@@ -1,4 +1,4 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import {
   BaseController,
   FORMATTED_RESPONSE,
@@ -53,7 +53,6 @@ export class ActivityController extends BaseController {
       const { page, limit, action, resourceType, userId, search, ipAddress } =
         req.query;
 
-      // SOC2 requirement: Self-audit log accesses
       const clientIp =
         (req.headers['x-forwarded-for'] as string) ||
         req.ip ||
@@ -132,7 +131,6 @@ export class ActivityController extends BaseController {
         return next(new Error('Invalid format. Use csv or json.'));
       }
 
-      // Log the export event itself (compliance requirement)
       const clientIp =
         (req.headers['x-forwarded-for'] as string) ||
         req.ip ||
@@ -150,7 +148,6 @@ export class ActivityController extends BaseController {
         },
       });
 
-      // Stream all matching logs (no pagination limit — up to 10k rows max)
       const result = await this.service.getAuditLogs(
         req.organizationId as string,
         {
@@ -180,7 +177,6 @@ export class ActivityController extends BaseController {
         });
       }
 
-      // CSV
       const headers = [
         'id',
         'createdAt',

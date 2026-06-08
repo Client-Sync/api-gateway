@@ -71,10 +71,6 @@ export class AutomationService extends BaseService {
     }, 'AutomationService.delete');
   }
 
-  /**
-   * Enqueue an automation run — called from the task service, returns immediately.
-   * The actual execution happens in the automation BullMQ worker.
-   */
   async enqueueAutomations(
     triggerType: string,
     task: Task,
@@ -100,15 +96,12 @@ export class AutomationService extends BaseService {
       {
         attempts: 3,
         backoff: { type: 'exponential', delay: 2000 },
-        removeOnComplete: { age: 60 * 60 * 24 * 7 }, // keep 7 days
-        removeOnFail: { age: 60 * 60 * 24 * 30 }, // keep 30 days
+        removeOnComplete: { age: 60 * 60 * 24 * 7 },
+        removeOnFail: { age: 60 * 60 * 24 * 30 },
       },
     );
   }
 
-  /**
-   * Called by the BullMQ worker — re-fetches the task from DB to avoid stale closures.
-   */
   async runAutomationsById(
     triggerType: string,
     taskId: string,
@@ -123,7 +116,7 @@ export class AutomationService extends BaseService {
     const task = await this.taskRepo.findOne({
       where: { id: taskId, organizationId },
     });
-    if (!task) return; // Task deleted between enqueue and execution
+    if (!task) return;
 
     const oldTask = oldTaskSnapshot ? (oldTaskSnapshot as any) : null;
     await this.runAutomations(
@@ -135,9 +128,6 @@ export class AutomationService extends BaseService {
     );
   }
 
-  /**
-   * Run automations triggered by a task update/creation.
-   */
   async runAutomations(
     triggerType: string,
     task: Task,
@@ -156,7 +146,6 @@ export class AutomationService extends BaseService {
         const config = auto.triggerConfig || {};
         let isTriggered = false;
 
-        // ── Trigger evaluation ─────────────────────────────────────────
         if (triggerType === 'STATUS_CHANGED') {
           const targetStatus = config.status;
           if (
@@ -179,10 +168,8 @@ export class AutomationService extends BaseService {
             isTriggered = true;
           }
         } else if (triggerType === 'TASK_CREATED') {
-          // No condition needed — fires on every new task
           isTriggered = !oldTask;
         } else if (triggerType === 'DUE_DATE_APPROACHING') {
-          // config.daysBeforeDue: number (default 1)
           if (task.dueDate) {
             const daysLeft = Math.ceil(
               (new Date(task.dueDate).getTime() - Date.now()) /
@@ -199,7 +186,6 @@ export class AutomationService extends BaseService {
 
         if (!isTriggered) continue;
 
-        // ── Action execution ───────────────────────────────────────────
         await AppDataSource.transaction(async (em) => {
           const actionConfig = auto.actionConfig || {};
           const actionType = auto.actionType;
@@ -272,7 +258,6 @@ export class AutomationService extends BaseService {
                 );
               }
             } else if (actionType === 'SEND_NOTIFICATION') {
-              // config: { userId?: string, message?: string }
               const targetUserId =
                 actionConfig.userId || task.assigneeId || actorUserId;
               if (targetUserId) {

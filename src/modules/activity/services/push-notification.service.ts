@@ -1,19 +1,8 @@
-import { AppDataSource } from '../../../config/data-source.js';
-import { PushSubscription } from '../entities/push-subscription.entity.js';
 import { Logger } from '../../../common/logger/logger.js';
+import { AppDataSource } from '../../../config/data-source.js';
 import { env } from '../../../config/env.js';
+import { PushSubscription } from '../entities/push-subscription.entity.js';
 
-/**
- * Sends Web Push notifications using VAPID authentication.
- *
- * Requires:
- *   VAPID_PUBLIC_KEY  — base64url ECDH public key
- *   VAPID_PRIVATE_KEY — base64url ECDH private key
- *   VAPID_SUBJECT     — mailto: or https: contact URI
- *
- * Generate a key pair once:
- *   npx web-push generate-vapid-keys
- */
 export class PushNotificationService {
   private repo = AppDataSource.getRepository(PushSubscription);
   private webPush: any = null;
@@ -46,7 +35,6 @@ export class PushNotificationService {
     }
   }
 
-  /** Save or update a browser push subscription for a user */
   async subscribe(
     userId: string,
     subscription: { endpoint: string; keys: { p256dh: string; auth: string } },
@@ -74,25 +62,18 @@ export class PushNotificationService {
     return this.repo.save(sub);
   }
 
-  /** Remove a subscription (user unsubscribed in browser) */
   async unsubscribe(userId: string, endpoint: string) {
     await this.repo.delete({ userId, endpoint });
   }
 
-  /** Remove all subscriptions for a user (e.g. on logout) */
   async unsubscribeAll(userId: string) {
     await this.repo.delete({ userId });
   }
 
-  /** List a user's push subscriptions */
   async listByUser(userId: string) {
     return this.repo.find({ where: { userId } });
   }
 
-  /**
-   * Send a push notification to all subscriptions for a user.
-   * Silently removes subscriptions that are no longer valid.
-   */
   async sendToUser(
     userId: string,
     payload: { title: string; body: string; url?: string; icon?: string },
@@ -116,7 +97,6 @@ export class PushNotificationService {
             payloadJson,
           );
         } catch (err: any) {
-          // 410 Gone = subscription expired/revoked by browser
           if (err?.statusCode === 410 || err?.statusCode === 404) {
             toRemove.push(sub.endpoint);
           } else {

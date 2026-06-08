@@ -42,7 +42,6 @@ router.patch(
   controller.resolveTicket,
 );
 
-// ── Super Admin Billing & Pricing Console Endpoints ─────────────────────────
 router.get(
   '/billing/plans',
   AuthMiddleware.authenticate,
@@ -79,4 +78,3 @@ router.get(
 );
 
 export default router;
-

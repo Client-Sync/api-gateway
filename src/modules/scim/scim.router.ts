@@ -1,21 +1,3 @@
-/**
- * SCIM 2.0 — RFC 7643 / RFC 7644
- *
- * Mounted at /scim/v2 — separate from the main /api/v1 prefix.
- * Authentication: Bearer token (org-specific, generated via admin UI).
- *
- * Supported operations:
- *   GET    /ServiceProviderConfig         — capabilities
- *   GET    /ResourceTypes                 — User resource type
- *   GET    /Schemas                       — User schema
- *   GET    /Users                         — list / filter users
- *   GET    /Users/:id                     — get one user
- *   POST   /Users                         — provision (invite) user
- *   PUT    /Users/:id                     — replace (full update)
- *   PATCH  /Users/:id                     — partial update (activate/deactivate)
- *   DELETE /Users/:id                     — deprovision (suspend)
- */
-
 import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { AppDataSource } from '../../config/data-source.js';
@@ -28,8 +10,6 @@ import {
 import { Logger } from '../../common/logger/logger.js';
 
 const router = Router();
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
 const SCIM_CONTENT_TYPE = 'application/scim+json';
 
@@ -56,8 +36,8 @@ function toScimUser(user: User, member: OrganizationMember, orgId: string) {
 
   return {
     schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
-    id: member.id, // SCIM id = member id (scoped to org)
-    externalId: user.id, // externalId = global user id
+    id: member.id,
+    externalId: user.id,
     userName: user.email,
     name: { formatted: user.name, givenName, familyName },
     displayName: user.name,

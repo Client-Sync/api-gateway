@@ -16,16 +16,14 @@ export class SavedView extends BaseEntity {
   viewType!: 'list' | 'board' | 'calendar' | 'timeline';
 
   @Column({ type: 'jsonb' })
-  filters!: any; // Stores search, status, priority, assigneeId, groupBy, sortBy, sortOrder
+  filters!: any;
 
   @Column({ name: 'is_default', type: 'boolean', default: false })
   isDefault!: boolean;
 
-  /** true = visible to all org members on this project */
   @Column({ name: 'is_public', type: 'boolean', default: false })
   isPublic!: boolean;
 
-  /** specific user IDs who can see this view (for targeted sharing) */
   @Column({ name: 'shared_with', type: 'jsonb', default: [] })
   sharedWith!: string[];
 

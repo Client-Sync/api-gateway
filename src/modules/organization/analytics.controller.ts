@@ -10,10 +10,6 @@ export class AnalyticsController extends BaseController {
     this.service = service ?? new AnalyticsService();
   }
 
-  /**
-   * GET /organizations/:orgId/analytics/workload
-   * Returns task counts per active member grouped by status.
-   */
   getMemberWorkload = async (
     req: Request,
     res: Response,
@@ -32,11 +28,6 @@ export class AnalyticsController extends BaseController {
     }
   };
 
-  /**
-   * GET /organizations/:orgId/analytics
-   * Org-wide analytics: completion trend, project health, top contributors, overdue stats.
-   * Query params: ?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD
-   */
   getOrgAnalytics = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const orgId = req.params.orgId as string;
@@ -57,10 +48,6 @@ export class AnalyticsController extends BaseController {
     }
   };
 
-  /**
-   * GET /organizations/:orgId/members/:memberId/profile
-   * Full member profile: roles, projects, task stats, recent activity.
-   */
   getMemberProfile = async (
     req: Request,
     res: Response,

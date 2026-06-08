@@ -11,7 +11,6 @@ export class SavedViewService extends BaseService {
     userId: string,
     organizationId: string,
   ) {
-    // Return: own views + org-public views + views shared directly with this user
     const all = await this.repo.find({
       where: { projectId, organizationId },
       order: { isDefault: 'DESC', createdAt: 'ASC' },
@@ -31,7 +30,6 @@ export class SavedViewService extends BaseService {
   ) {
     return this.safeExecute(async () => {
       if (data.isDefault) {
-        // Unset default for this user's views in this project
         await this.repo.update(
           { projectId, userId, organizationId },
           { isDefault: false },
@@ -63,7 +61,6 @@ export class SavedViewService extends BaseService {
     return this.safeExecute(async () => {
       const view = await this.repo.findOne({ where: { id, organizationId } });
       if (!view) throw new AppError('Saved view not found', 404);
-      // Only owner can edit
       if (view.userId !== userId)
         throw new AppError('You cannot edit this view', 403);
       Object.assign(view, data);
@@ -75,7 +72,6 @@ export class SavedViewService extends BaseService {
     return this.safeExecute(async () => {
       const view = await this.repo.findOne({ where: { id, organizationId } });
       if (!view) throw new AppError('Saved view not found', 404);
-      // Only owner can delete
       if (view.userId !== userId)
         throw new AppError('You cannot delete this view', 403);
       await this.repo.remove(view);

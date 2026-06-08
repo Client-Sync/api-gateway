@@ -64,7 +64,6 @@ export class ProjectTemplateService extends BaseService {
       });
       if (!project) throw new AppError('Project not found', 404);
 
-      // Fetch all tasks
       const tasks = await this.taskRepo.find({
         where: { projectId, organizationId },
       });
@@ -72,7 +71,6 @@ export class ProjectTemplateService extends BaseService {
       const templateTasks = [];
 
       for (const task of tasks) {
-        // Fetch checklist items for each task
         const checklists = await this.checklistRepo.find({
           where: { taskId: task.id, organizationId },
           order: { sortOrder: 'ASC' },
@@ -120,7 +118,6 @@ export class ProjectTemplateService extends BaseService {
       });
       if (!template) throw new AppError('Template not found', 404);
 
-      // 1. Create the new project
       const project = this.projectRepo.create({
         name: projectData.name,
         projectKey: projectData.projectKey,
@@ -133,7 +130,6 @@ export class ProjectTemplateService extends BaseService {
 
       const savedProject = await this.projectRepo.save(project);
 
-      // 2. Add creator as Project Admin
       const projectAdmin = this.memberRepo.create({
         projectId: savedProject.id,
         organizationId,
@@ -142,7 +138,6 @@ export class ProjectTemplateService extends BaseService {
       });
       await this.memberRepo.save(projectAdmin);
 
-      // 3. Replicate tasks & checklists
       const tasksToDeploy = template.structureData.tasks || [];
       let sortOrder = 0;
 
@@ -162,7 +157,6 @@ export class ProjectTemplateService extends BaseService {
 
         const savedTask = await this.taskRepo.save(task);
 
-        // Checklist items
         const items = t.checklistItems || [];
         let itemOrder = 0;
         for (const item of items) {

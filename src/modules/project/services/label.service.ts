@@ -63,7 +63,6 @@ export class LabelService extends BaseService {
         label: true,
       } as any,
     });
-    // Filter by org
     return taskLabels
       .filter((tl) => tl.label?.organizationId === organizationId)
       .map((tl) => tl.label);

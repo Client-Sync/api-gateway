@@ -1,7 +1,7 @@
-import { Column, Entity, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
-import { User } from '../../user/entities/user.entity.js';
 import { Organization } from '../../organization/entities/organization.entity.js';
+import { User } from '../../user/entities/user.entity.js';
 
 export enum NotificationType {
   MENTION = 'MENTION',
@@ -48,12 +48,9 @@ export class Notification extends BaseEntity {
   @Column({ name: 'is_read', type: 'boolean', default: false })
   isRead!: boolean;
 
-  // Deep link — where clicking this notification should navigate the user.
-  // Format: /dashboard/projects/:id or /dashboard/projects/:id?task=:taskId
   @Column({ name: 'action_url', type: 'varchar', length: 500, nullable: true })
   actionUrl?: string;
 
-  // TTL — notifications older than this are auto-archived
   @Column({ name: 'expires_at', type: 'timestamptz', nullable: true })
   expiresAt?: Date;
 }

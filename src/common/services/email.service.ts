@@ -1,10 +1,10 @@
-import nodemailer from 'nodemailer';
-import { env } from '../../config/env.js';
-import { Logger } from '../logger/logger.js';
-import handlebars from 'handlebars';
 import fs from 'fs/promises';
+import handlebars from 'handlebars';
+import nodemailer from 'nodemailer';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { env } from '../../config/env.js';
+import { Logger } from '../logger/logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -344,7 +344,6 @@ export class EmailService {
     );
   }
 
-  // Fix #16: Trial lifecycle emails
   async sendTrialExpiredNotification(email: string) {
     return this.sendBillingNotification(
       email,

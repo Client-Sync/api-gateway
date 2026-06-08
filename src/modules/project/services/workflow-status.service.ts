@@ -1,12 +1,30 @@
 import { AppDataSource } from '../../../config/data-source.js';
-import { WorkflowStatus, StatusCategory } from '../entities/workflow-status.entity.js';
+import {
+  WorkflowStatus,
+  StatusCategory,
+} from '../entities/workflow-status.entity.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { Logger } from '../../../common/logger/logger.js';
 
-const DEFAULT_STATUSES: { name: string; category: StatusCategory; color: string; sortOrder: number }[] = [
+const DEFAULT_STATUSES: {
+  name: string;
+  category: StatusCategory;
+  color: string;
+  sortOrder: number;
+}[] = [
   { name: 'To Do', category: 'TODO', color: '#94a3b8', sortOrder: 0 },
-  { name: 'In Progress', category: 'IN_PROGRESS', color: '#3b82f6', sortOrder: 1 },
-  { name: 'In Review', category: 'IN_PROGRESS', color: '#f59e0b', sortOrder: 2 },
+  {
+    name: 'In Progress',
+    category: 'IN_PROGRESS',
+    color: '#3b82f6',
+    sortOrder: 1,
+  },
+  {
+    name: 'In Review',
+    category: 'IN_PROGRESS',
+    color: '#f59e0b',
+    sortOrder: 2,
+  },
   { name: 'Done', category: 'DONE', color: '#22c55e', sortOrder: 3 },
   { name: 'Cancelled', category: 'CANCELLED', color: '#ef4444', sortOrder: 4 },
 ];
@@ -14,10 +32,10 @@ const DEFAULT_STATUSES: { name: string; category: StatusCategory; color: string;
 export class WorkflowStatusService {
   private repo = AppDataSource.getRepository(WorkflowStatus);
 
-  /**
-   * Seed default statuses for a new project.
-   */
-  async seedDefaults(projectId: string, organizationId: string): Promise<WorkflowStatus[]> {
+  async seedDefaults(
+    projectId: string,
+    organizationId: string,
+  ): Promise<WorkflowStatus[]> {
     const existing = await this.repo.find({ where: { projectId } });
     if (existing.length > 0) return existing;
 
@@ -26,7 +44,7 @@ export class WorkflowStatusService {
         ...s,
         projectId,
         organizationId,
-        isDefault: i === 0, // "To Do" is default
+        isDefault: i === 0,
       }),
     );
 
@@ -43,7 +61,12 @@ export class WorkflowStatusService {
   async create(
     projectId: string,
     organizationId: string,
-    data: { name: string; category: StatusCategory; color?: string; sortOrder?: number },
+    data: {
+      name: string;
+      category: StatusCategory;
+      color?: string;
+      sortOrder?: number;
+    },
   ): Promise<WorkflowStatus> {
     const maxOrder = await this.repo
       .createQueryBuilder('ws')
@@ -55,7 +78,7 @@ export class WorkflowStatusService {
       name: data.name,
       category: data.category,
       color: data.color || '#6366f1',
-      sortOrder: data.sortOrder ?? ((maxOrder?.max || 0) + 1),
+      sortOrder: data.sortOrder ?? (maxOrder?.max || 0) + 1,
       projectId,
       organizationId,
     });
@@ -66,7 +89,12 @@ export class WorkflowStatusService {
   async update(
     id: string,
     organizationId: string,
-    data: Partial<{ name: string; category: StatusCategory; color: string; sortOrder: number }>,
+    data: Partial<{
+      name: string;
+      category: StatusCategory;
+      color: string;
+      sortOrder: number;
+    }>,
   ): Promise<WorkflowStatus> {
     const status = await this.repo.findOne({ where: { id, organizationId } });
     if (!status) throw new AppError('Workflow status not found', 404);
@@ -78,7 +106,8 @@ export class WorkflowStatusService {
   async delete(id: string, organizationId: string): Promise<void> {
     const status = await this.repo.findOne({ where: { id, organizationId } });
     if (!status) throw new AppError('Workflow status not found', 404);
-    if (status.isDefault) throw new AppError('Cannot delete the default status', 400);
+    if (status.isDefault)
+      throw new AppError('Cannot delete the default status', 400);
 
     await this.repo.remove(status);
   }

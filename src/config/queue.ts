@@ -2,13 +2,6 @@ import { Queue, Worker, Job } from 'bullmq';
 import { Logger } from '../common/logger/logger.js';
 import { env } from './env.js';
 
-// ── Queue Definitions ────────────────────────────────────
-
-/**
- * Build a BullMQ-compatible connection descriptor.
- * Mirrors the logic in redis.ts — Sentinel if configured, else standalone.
- * BullMQ accepts the same ioredis options object directly.
- */
 function getRedisConnection(): Record<string, any> {
   const sentinelHostsRaw = env.db.redisSentinelHosts;
 
@@ -46,15 +39,12 @@ export const usageAggregationQueue = new Queue('usage-aggregation', {
 });
 export const automationQueue = new Queue('automation', { connection });
 
-// ── Processors ───────────────────────────────────────────
-
 async function processEmailJob(job: Job) {
   const { EmailService } = await import('../common/services/email.service.js');
   const emailService = new EmailService();
   const { method, args } = job.data;
 
   try {
-    // Dynamically call the specified email method
     const fn = (emailService as any)[method];
     if (typeof fn === 'function') {
       await fn.apply(emailService, args);
@@ -64,7 +54,7 @@ async function processEmailJob(job: Job) {
     }
   } catch (err) {
     Logger.error(`[EmailWorker] Failed: ${method}`, err);
-    throw err; // BullMQ will retry
+    throw err;
   }
 }
 
@@ -88,14 +78,12 @@ async function processUsageAggregationJob(job: Job) {
   const { organizationId } = job.data;
 
   try {
-    // Force-refresh all usage metrics from DB into Redis
     await UsageCacheService.invalidateAll(organizationId);
     const storageBytes =
       await UsageCacheService.getStorageBytes(organizationId);
     await UsageCacheService.getMemberCount(organizationId);
     await UsageCacheService.getActiveProjectCount(organizationId);
 
-    // Report storage usage to Stripe
     const { UsageBillingService } =
       await import('../modules/organization/services/usage-billing.service.js');
     await new UsageBillingService().reportStorageUsage(
@@ -108,7 +96,7 @@ async function processUsageAggregationJob(job: Job) {
     );
   } catch (err) {
     Logger.error(`[UsageWorker] Failed for org ${organizationId}`, err);
-    throw err; // BullMQ will retry
+    throw err;
   }
 }
 
@@ -138,8 +126,6 @@ async function processAutomationJob(job: Job) {
     throw err;
   }
 }
-
-// ── Worker Startup ───────────────────────────────────────
 
 let emailWorker: Worker | null = null;
 let notificationWorker: Worker | null = null;

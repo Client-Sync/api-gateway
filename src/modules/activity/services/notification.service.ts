@@ -1,17 +1,14 @@
-import {
-  AppDataSource,
-  AppDataSource as DS,
-} from '../../../config/data-source.js';
-import { IsNull, LessThan } from 'typeorm';
+import { LessThan } from 'typeorm';
+import { BaseService } from '../../../common/base/base.service.js';
+import { AppDataSource as DS } from '../../../config/data-source.js';
+import { emailQueue } from '../../../config/queue.js';
+import { emitToUser } from '../../../config/socket.js';
+import { NotificationPreference } from '../entities/notification-preference.entity.js';
 import {
   Notification,
   NotificationType,
 } from '../entities/notification.entity.js';
-import { NotificationPreference } from '../entities/notification-preference.entity.js';
-import { BaseService } from '../../../common/base/base.service.js';
-import { emitToUser } from '../../../config/socket.js';
 import { PushNotificationService } from './push-notification.service.js';
-import { emailQueue } from '../../../config/queue.js';
 
 export interface CreateNotificationParams {
   userId: string;
@@ -20,11 +17,10 @@ export interface CreateNotificationParams {
   message: string;
   data?: any;
   actionUrl?: string;
-  /** TTL in seconds. Default: 30 days. */
   ttlSeconds?: number;
 }
 
-const DEFAULT_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+const DEFAULT_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const pushService = new PushNotificationService();
 
@@ -38,7 +34,6 @@ export class NotificationService extends BaseService {
         Date.now() + (params.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000,
       );
 
-      // Check user's in-app preference — default to true if no preference row exists
       const pref = await this.prefRepo.findOne({
         where: { userId: params.userId, type: params.type },
       });
@@ -52,7 +47,6 @@ export class NotificationService extends BaseService {
         const notification = this.repo.create({ ...params, expiresAt });
         saved = await this.repo.save(notification);
 
-        // Emit real-time to personal room; check if user is online first
         try {
           const { getIO } = await import('../../../config/socket.js');
           const io = getIO();
@@ -61,7 +55,6 @@ export class NotificationService extends BaseService {
 
           emitToUser(params.userId, 'notification:new', saved);
 
-          // If user is offline, send Web Push immediately (if subscribed)
           if (sockets.length === 0) {
             pushService
               .sendToUser(params.userId, {
@@ -72,7 +65,6 @@ export class NotificationService extends BaseService {
               .catch(() => {});
           }
 
-          // Also queue email fallback after 60s for offline users
           if (sockets.length === 0 && shouldSendEmail) {
             await emailQueue.add(
               'notification-fallback',
@@ -84,10 +76,10 @@ export class NotificationService extends BaseService {
                 actionUrl: params.actionUrl,
               },
               {
-                delay: 60_000, // 60 seconds — gives user time to come online
+                delay: 60_000,
                 attempts: 3,
                 backoff: { type: 'exponential', delay: 5000 },
-                jobId: `notif-fallback-${saved.id}`, // dedup
+                jobId: `notif-fallback-${saved.id}`,
               },
             );
           }
@@ -115,7 +107,7 @@ export class NotificationService extends BaseService {
       .andWhere('n.organizationId = :organizationId', { organizationId })
       .andWhere('n.deletedAt IS NULL')
       .orderBy('n.createdAt', 'DESC')
-      .take(limit + 1); // +1 to detect next page
+      .take(limit + 1);
 
     if (opts.cursor) {
       qb.andWhere('n.createdAt < :cursor', { cursor: new Date(opts.cursor) });
@@ -179,7 +171,6 @@ export class NotificationService extends BaseService {
     });
   }
 
-  /** Upsert a user's preference for a single notification type */
   async setPreference(
     userId: string,
     type: NotificationType,
@@ -198,7 +189,6 @@ export class NotificationService extends BaseService {
     return this.prefRepo.find({ where: { userId } });
   }
 
-  /** Cron job: delete expired notifications (run nightly) */
   async purgeExpired() {
     const result = await this.repo.delete({
       expiresAt: LessThan(new Date()),

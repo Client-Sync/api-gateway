@@ -27,10 +27,6 @@ export class AutomationEngineService {
   private taskRepo = AppDataSource.getRepository(Task);
   private historyRepo = AppDataSource.getRepository(TaskHistory);
 
-  /**
-   * Run automations triggered by a task update/creation.
-   * Signature matches the old AutomationService but invokes the complete Engine.
-   */
   async runAutomations(
     triggerType: AutomationTrigger,
     task: Task,

@@ -9,16 +9,16 @@ export class Automation extends BaseEntity {
   name!: string;
 
   @Column({ name: 'trigger_type', type: 'varchar', length: 100 })
-  triggerType!: string; // 'STATUS_CHANGED', 'ASSIGNEE_CHANGED', etc.
+  triggerType!: string;
 
   @Column('simple-json', { name: 'trigger_config', nullable: true })
-  triggerConfig?: Record<string, any>; // Conditions like status = 'REVIEW'
+  triggerConfig?: Record<string, any>;
 
   @Column({ name: 'action_type', type: 'varchar', length: 100 })
-  actionType!: string; // 'UPDATE_STATUS', 'UPDATE_ASSIGNEE', etc.
+  actionType!: string;
 
   @Column('simple-json', { name: 'action_config', nullable: true })
-  actionConfig?: Record<string, any>; // Changes like status = 'DONE' or assignee = 'admin'
+  actionConfig?: Record<string, any>;
 
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean;

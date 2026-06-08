@@ -5,7 +5,6 @@ import { TeamsController } from './teams.controller.js';
 const teamsRouter = Router();
 const controller = new TeamsController();
 
-// List all teams in org
 teamsRouter.get(
   '/:orgId/teams',
   AuthMiddleware.authenticate,
@@ -14,7 +13,6 @@ teamsRouter.get(
   controller.getTeams,
 );
 
-// Create a team
 teamsRouter.post(
   '/:orgId/teams',
   AuthMiddleware.authenticate,
@@ -23,7 +21,6 @@ teamsRouter.post(
   controller.createTeam,
 );
 
-// Get a single team (with members)
 teamsRouter.get(
   '/:orgId/teams/:teamId',
   AuthMiddleware.authenticate,
@@ -32,7 +29,6 @@ teamsRouter.get(
   controller.getTeam,
 );
 
-// Update a team
 teamsRouter.patch(
   '/:orgId/teams/:teamId',
   AuthMiddleware.authenticate,
@@ -41,7 +37,6 @@ teamsRouter.patch(
   controller.updateTeam,
 );
 
-// Delete a team
 teamsRouter.delete(
   '/:orgId/teams/:teamId',
   AuthMiddleware.authenticate,
@@ -50,7 +45,6 @@ teamsRouter.delete(
   controller.deleteTeam,
 );
 
-// Get team members
 teamsRouter.get(
   '/:orgId/teams/:teamId/members',
   AuthMiddleware.authenticate,
@@ -59,7 +53,6 @@ teamsRouter.get(
   controller.getTeamMembers,
 );
 
-// Add a member to a team
 teamsRouter.post(
   '/:orgId/teams/:teamId/members',
   AuthMiddleware.authenticate,
@@ -68,7 +61,6 @@ teamsRouter.post(
   controller.addMember,
 );
 
-// Remove a member from a team
 teamsRouter.delete(
   '/:orgId/teams/:teamId/members/:memberId',
   AuthMiddleware.authenticate,

@@ -21,10 +21,10 @@ export class TaskRecurrence extends BaseEntity {
   interval!: RecurrenceInterval;
 
   @Column({ name: 'day_of_week', type: 'int', nullable: true })
-  dayOfWeek?: number; // 0-6 for weekly
+  dayOfWeek?: number;
 
   @Column({ name: 'day_of_month', type: 'int', nullable: true })
-  dayOfMonth?: number; // 1-31 for monthly
+  dayOfMonth?: number;
 
   @Column({ name: 'next_run_at', type: 'timestamptz' })
   nextRunAt!: Date;

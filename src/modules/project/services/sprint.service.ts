@@ -86,10 +86,8 @@ export class SprintService extends BaseService {
       });
       if (!sprint) throw new Error('Sprint not found');
 
-      // Determine target sprint id for incomplete task migration
       const targetId = data.fallbackSprintId || data.targetSprintId;
 
-      // Move incomplete tasks
       const incompleteTasks = await this.taskRepo.find({
         where: { sprintId: id, organizationId },
       });
@@ -109,7 +107,6 @@ export class SprintService extends BaseService {
             task.sprintId = targetId;
           }
         } else {
-          // Move to backlog
           for (const task of tasksToMove) {
             (task as any).sprintId = null;
           }
@@ -117,7 +114,6 @@ export class SprintService extends BaseService {
         await this.taskRepo.save(tasksToMove);
       }
 
-      // Compute completed and planned points from all tasks in this sprint
       const allSprintTasks = await this.taskRepo.find({
         where: { sprintId: id, organizationId },
       });
@@ -158,13 +154,11 @@ export class SprintService extends BaseService {
         ? new Date(sprint.endDate)
         : new Date(startDate.getTime() + 14 * 24 * 60 * 60 * 1000);
 
-      // Total story points (sum)
       const totalPoints = tasks.reduce(
         (sum, t) => sum + (t.storyPoints || 1),
         0,
       );
 
-      // Generate daily milestones
       const days = [];
       const idealBurn = [];
       const actualBurn = [];
@@ -181,14 +175,12 @@ export class SprintService extends BaseService {
         const dateStr = date.toISOString().split('T')[0];
         days.push(dateStr);
 
-        // Ideal remaining points
         const idealPoints = Math.max(
           0,
           totalPoints - (totalPoints / totalDays) * i,
         );
         idealBurn.push(parseFloat(idealPoints.toFixed(1)));
 
-        // Actual remaining points up to this date
         const completedPoints = tasks
           .filter(
             (t) =>

@@ -1,18 +1,18 @@
 import { BaseService } from '../../../common/base/base.service.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
-import { OrganizationRepository } from '../repositories/organization.repository.js';
-import { RoleService } from './role.service.js';
+import { UsageCacheService } from '../../../common/services/usage-cache.service.js';
 import { AppDataSource } from '../../../config/data-source.js';
-import { UserRole } from '../entities/user-role.entity.js';
-import { Role } from '../entities/role.entity.js';
-import { Organization } from '../entities/organization.entity.js';
 import { OrganizationMember } from '../entities/organization-member.entity.js';
+import { Organization } from '../entities/organization.entity.js';
+import { Role } from '../entities/role.entity.js';
 import {
   Subscription,
   SubscriptionPlan,
   SubscriptionStatus,
 } from '../entities/subscription.entity.js';
-import { UsageCacheService } from '../../../common/services/usage-cache.service.js';
+import { UserRole } from '../entities/user-role.entity.js';
+import { OrganizationRepository } from '../repositories/organization.repository.js';
+import { RoleService } from './role.service.js';
 
 export class OrganizationService extends BaseService {
   private roleService = new RoleService();
@@ -59,7 +59,6 @@ export class OrganizationService extends BaseService {
           }),
         );
 
-        // Seed default FREE subscription
         await manager.save(
           manager.create(Subscription, {
             organizationId: org.id,
@@ -173,10 +172,8 @@ export class OrganizationService extends BaseService {
       const stripeService = new StripeService();
       await stripeService.syncQuantity(organizationId);
 
-      // Fix #6: Invalidate member count cache
       await UsageCacheService.invalidateMembers(organizationId);
 
-      // Report seat usage to Stripe
       try {
         const memberRepo = AppDataSource.getRepository(OrganizationMember);
         const currentSeats = await memberRepo.count({
@@ -327,10 +324,8 @@ export class OrganizationService extends BaseService {
       const stripeService = new StripeService();
       await stripeService.syncQuantity(member.organizationId);
 
-      // Fix #6: Invalidate member count cache
       await UsageCacheService.invalidateMembers(member.organizationId);
 
-      // Report seat usage to Stripe
       try {
         const memberRepo = AppDataSource.getRepository(OrganizationMember);
         const currentSeats = await memberRepo.count({
@@ -365,12 +360,10 @@ export class OrganizationService extends BaseService {
 
       if (!member) throw new AppError('Member not found', 404);
 
-      // Prevent self-suspension
       if (member.userId === actorUserId) {
         throw new AppError('You cannot change your own member status', 400);
       }
 
-      // Prevent suspending the last active Owner
       if (status === 'SUSPENDED') {
         const isOwner = member.roles?.some(
           (ur: any) => ur.role?.name === 'Owner',

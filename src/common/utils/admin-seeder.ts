@@ -1,12 +1,12 @@
 import bcrypt from 'bcrypt';
 import { AppDataSource } from '../../config/data-source.js';
-import { User } from '../../modules/user/entities/user.entity.js';
-import { Role } from '../../modules/organization/entities/role.entity.js';
-import { RolePermission } from '../../modules/organization/entities/role-permission.entity.js';
 import {
   Plan,
   StoragePolicy,
 } from '../../modules/organization/entities/plan.entity.js';
+import { RolePermission } from '../../modules/organization/entities/role-permission.entity.js';
+import { Role } from '../../modules/organization/entities/role.entity.js';
+import { User } from '../../modules/user/entities/user.entity.js';
 import { Logger } from '../logger/logger.js';
 
 const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -39,7 +39,6 @@ export async function seedAdmin() {
     const roleRepo = AppDataSource.getRepository(Role);
     const planRepo = AppDataSource.getRepository(Plan);
 
-    // 1. Seed Roles
     const defaultRoles = [
       {
         name: 'Owner',
@@ -76,7 +75,6 @@ export async function seedAdmin() {
       }
     }
 
-    // Seed permissions for system roles (idempotent)
     const rolePermRepo = AppDataSource.getRepository(RolePermission);
     for (const [roleName, permissions] of Object.entries(
       DEFAULT_ROLE_PERMISSIONS,
@@ -98,7 +96,6 @@ export async function seedAdmin() {
       }
     }
 
-    // 2. Seed Billing Plans
     const defaultPlans = [
       {
         name: 'FREE',
@@ -116,7 +113,7 @@ export async function seedAdmin() {
       },
       {
         name: 'STARTER',
-        basePriceCents: 500, // $5.00/seat/mo global
+        basePriceCents: 500,
         includedSeats: 10,
         includedProjects: 15,
         maxArchivedProjects: 10,
@@ -130,7 +127,7 @@ export async function seedAdmin() {
       },
       {
         name: 'PRO',
-        basePriceCents: 1000, // $10.00/seat/mo global
+        basePriceCents: 1000,
         includedSeats: 999999,
         includedProjects: 999999,
         maxArchivedProjects: 999999,
@@ -151,7 +148,7 @@ export async function seedAdmin() {
       },
       {
         name: 'ENTERPRISE',
-        basePriceCents: 2500, // $25.00/seat/mo global
+        basePriceCents: 2500,
         includedSeats: 999999,
         includedProjects: 999999,
         maxArchivedProjects: 999999,
@@ -182,7 +179,6 @@ export async function seedAdmin() {
       }
     }
 
-    // 3. Seed Admin
     const adminEmail = process.env.ADMIN_EMAIL || 'admin@client-sync.com';
     const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@123';
 

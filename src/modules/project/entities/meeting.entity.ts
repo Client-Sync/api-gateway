@@ -61,11 +61,9 @@ export class Meeting extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   notes?: string;
 
-  /** Pre-meeting agenda (markdown) — published to invitees before the call */
   @Column({ type: 'text', nullable: true })
   agenda?: string;
 
-  /** Action items captured during the meeting; can be converted to tasks */
   @Column({ name: 'action_items', type: 'jsonb', default: [] })
   actionItems!: Array<{
     id: string;

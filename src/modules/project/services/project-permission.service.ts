@@ -9,7 +9,6 @@ export class ProjectPermissionService extends BaseService {
   private repo = AppDataSource.getRepository(ProjectPermissionOverride);
   private memberRepo = AppDataSource.getRepository(OrganizationMember);
 
-  /** List all overrides for a project */
   async listByProject(projectId: string, organizationId: string) {
     return this.repo.find({
       where: { projectId, organizationId },
@@ -17,7 +16,6 @@ export class ProjectPermissionService extends BaseService {
     });
   }
 
-  /** Upsert overrides for one member on one project */
   async upsert(
     projectId: string,
     memberId: string,
@@ -25,7 +23,6 @@ export class ProjectPermissionService extends BaseService {
     data: { grantedPermissions?: string[]; deniedPermissions?: string[] },
   ) {
     return this.safeExecute(async () => {
-      // Validate member belongs to org
       const member = await this.memberRepo.findOne({
         where: { id: memberId, organizationId },
       });
@@ -55,7 +52,6 @@ export class ProjectPermissionService extends BaseService {
     }, 'ProjectPermissionService.upsert');
   }
 
-  /** Delete all overrides for a member on a project */
   async remove(projectId: string, memberId: string, organizationId: string) {
     return this.safeExecute(async () => {
       const override = await this.repo.findOne({
@@ -67,10 +63,6 @@ export class ProjectPermissionService extends BaseService {
     }, 'ProjectPermissionService.remove');
   }
 
-  /**
-   * Resolve the effective permission set for a member in the context of a project.
-   * org_permissions ∪ granted  ∖  denied
-   */
   async resolveEffective(
     memberId: string,
     projectId: string,
@@ -92,10 +84,6 @@ export class ProjectPermissionService extends BaseService {
     return effective;
   }
 
-  /**
-   * Check whether a member has a specific permission in the context of one project.
-   * Used by route middleware when both org context and project context are available.
-   */
   async hasProjectPermission(
     memberId: string,
     projectId: string,

@@ -1,15 +1,9 @@
-import { AppDataSource } from '../../../config/data-source.js';
-import { Subscription } from '../entities/subscription.entity.js';
-import { Logger } from '../../../common/logger/logger.js';
-import { env } from '../../../config/env.js';
 import Stripe from 'stripe';
+import { Logger } from '../../../common/logger/logger.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { env } from '../../../config/env.js';
+import { Subscription } from '../entities/subscription.entity.js';
 
-/**
- * Usage-based billing service for Stripe metered subscriptions.
- *
- * Reports overage usage (extra seats, extra storage GB) to Stripe
- * so that metered line items appear on the customer's next invoice.
- */
 export class UsageBillingService {
   private stripe: Stripe;
   private subRepo = AppDataSource.getRepository(Subscription);
@@ -20,10 +14,6 @@ export class UsageBillingService {
     });
   }
 
-  /**
-   * Report seat overage usage to Stripe.
-   * Call this whenever a member is added/removed.
-   */
   async reportSeatUsage(
     organizationId: string,
     currentSeats: number,
@@ -37,7 +27,6 @@ export class UsageBillingService {
 
       if (overageSeats === 0) return;
 
-      // Find the metered subscription item
       const stripeSub = await this.stripe.subscriptions.retrieve(
         sub.stripeSubscriptionId,
       );
@@ -52,13 +41,12 @@ export class UsageBillingService {
         return;
       }
 
-      // Report usage
       await (this.stripe as any).subscriptionItems.createUsageRecord(
         meteredItem.id,
         {
           quantity: overageSeats,
           timestamp: Math.floor(Date.now() / 1000),
-          action: 'set', // Overwrite with current count
+          action: 'set',
         },
       );
 
@@ -73,10 +61,6 @@ export class UsageBillingService {
     }
   }
 
-  /**
-   * Report storage overage usage to Stripe.
-   * Call this from the usage aggregation cron job.
-   */
   async reportStorageUsage(
     organizationId: string,
     totalStorageBytes: number,
@@ -131,9 +115,6 @@ export class UsageBillingService {
     }
   }
 
-  /**
-   * Get usage summary for an organization.
-   */
   async getUsageSummary(organizationId: string): Promise<{
     seats: { current: number; included: number; overage: number };
     storage: { currentMb: number; includedMb: number; overageMb: number };
@@ -141,7 +122,6 @@ export class UsageBillingService {
     const sub = await this.subRepo.findOne({ where: { organizationId } });
     const plan = await this.getPlanLimits(sub?.plan || 'FREE');
 
-    // Get current seat count
     const { OrganizationMember } =
       await import('../entities/organization-member.entity.js');
     const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -149,7 +129,6 @@ export class UsageBillingService {
       where: { organizationId },
     });
 
-    // Get current storage
     const { ProjectFile } =
       await import('../../project/entities/project-file.entity.js');
     const fileRepo = AppDataSource.getRepository(ProjectFile);
@@ -190,11 +169,8 @@ export class UsageBillingService {
           includedStorageMb: plan.includedStorageMb || 500,
         };
       }
-    } catch {
-      /* fallthrough to defaults */
-    }
+    } catch {}
 
-    // Defaults
     const defaults: Record<
       string,
       { includedSeats: number; includedStorageMb: number }

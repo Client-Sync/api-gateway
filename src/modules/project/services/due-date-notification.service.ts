@@ -14,10 +14,9 @@ export class DueDateNotificationService {
       const taskRepo = AppDataSource.getRepository(Task);
 
       const now = new Date();
-      const targetTimeStart = new Date(now.getTime() + 23 * 60 * 60 * 1000); // 23h from now
-      const targetTimeEnd = new Date(now.getTime() + 25 * 60 * 60 * 1000); // 25h from now
+      const targetTimeStart = new Date(now.getTime() + 23 * 60 * 60 * 1000);
+      const targetTimeEnd = new Date(now.getTime() + 25 * 60 * 60 * 1000);
 
-      // Find tasks due in roughly 24 hours (between 23 and 25 hours from now)
       const tasks = await taskRepo
         .createQueryBuilder('task')
         .where('task.dueDate >= :start AND task.dueDate <= :end', {

@@ -1,12 +1,11 @@
-import { Request, Response, NextFunction } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
-import { PushNotificationService } from '../services/push-notification.service.js';
 import { env } from '../../../config/env.js';
+import { PushNotificationService } from '../services/push-notification.service.js';
 
 const pushService = new PushNotificationService();
 
 export class PushSubscriptionController extends BaseController {
-  /** GET /push-subscriptions/public-key — VAPID public key for browser registration */
   getPublicKey = (_req: Request, res: Response) => {
     if (!env.webPush.vapidPublicKey) {
       return res.status(503).json({
@@ -21,7 +20,6 @@ export class PushSubscriptionController extends BaseController {
     );
   };
 
-  /** POST /push-subscriptions — save subscription from browser */
   subscribe = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { endpoint, keys } = req.body;
@@ -42,7 +40,6 @@ export class PushSubscriptionController extends BaseController {
     }
   };
 
-  /** DELETE /push-subscriptions — remove a specific subscription */
   unsubscribe = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { endpoint } = req.body;
@@ -54,11 +51,10 @@ export class PushSubscriptionController extends BaseController {
     }
   };
 
-  /** GET /push-subscriptions — list user's active subscriptions */
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const subs = await pushService.listByUser(req.user!.id);
-      // Only return safe fields (not the raw crypto keys)
+
       return this.sendResponse(
         res,
         subs.map((s) => ({

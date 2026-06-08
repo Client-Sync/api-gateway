@@ -18,8 +18,7 @@ const envSchema = z.object({
   DB_PASSWORD: z.string(),
   DB_NAME: z.string(),
   REDIS_URL: z.string().default('redis://localhost:6379'),
-  // Redis Sentinel (optional — set these to enable HA mode)
-  // REDIS_SENTINEL_HOSTS: comma-separated "host:port" e.g. "s1:26379,s2:26379,s3:26379"
+
   REDIS_SENTINEL_HOSTS: z.string().optional(),
   REDIS_SENTINEL_NAME: z.string().default('mymaster'),
   REDIS_SENTINEL_PASSWORD: z.string().optional(),
@@ -41,7 +40,6 @@ const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string().default('sk_test_placeholder'),
   STRIPE_WEBHOOK_SECRET: z.string().default('whsec_placeholder'),
 
-  // Per-plan Stripe Price IDs (Global region)
   STRIPE_STARTER_MONTHLY_PRICE_ID: z
     .string()
     .default('price_placeholder_starter_mo'),
@@ -57,7 +55,6 @@ const envSchema = z.object({
     .string()
     .default('price_placeholder_enterprise_yr'),
 
-  // Per-plan Stripe Price IDs (BD regional)
   STRIPE_BD_STARTER_MONTHLY_PRICE_ID: z
     .string()
     .default('price_placeholder_bd_starter_mo'),
@@ -77,7 +74,6 @@ const envSchema = z.object({
     .string()
     .default('price_placeholder_bd_enterprise_yr'),
 
-  // Legacy — kept for backward compatibility, mapped to PRO
   STRIPE_GLOBAL_MONTHLY_PRICE_ID: z
     .string()
     .default('price_placeholder_global_mo'),
@@ -103,7 +99,6 @@ const envSchema = z.object({
   SUPABASE_STORAGE_ACCESS_KEY_ID: z.string(),
   SUPABASE_STORAGE_SECRET_ACCESS_KEY: z.string(),
 
-  // Web Push / VAPID (generate once with: npx web-push generate-vapid-keys)
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:support@clientsync.io'),
@@ -198,7 +193,7 @@ export const env = {
         },
       },
     },
-    // Legacy IDs (backward compat — mapped to PRO)
+
     globalMonthlyPriceId: config.STRIPE_GLOBAL_MONTHLY_PRICE_ID,
     globalYearlyPriceId: config.STRIPE_GLOBAL_YEARLY_PRICE_ID,
     bdMonthlyPriceId: config.STRIPE_BD_MONTHLY_PRICE_ID,

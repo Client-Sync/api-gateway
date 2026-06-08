@@ -1,9 +1,9 @@
 import crypto from 'crypto';
-import { AppDataSource } from '../../../config/data-source.js';
-import { ActivityLog } from '../entities/activity-log.entity.js';
 import { BaseService } from '../../../common/base/base.service.js';
-import { emitToProject, emitToOrg } from '../../../config/socket.js';
+import { AppDataSource } from '../../../config/data-source.js';
 import { env } from '../../../config/env.js';
+import { emitToOrg, emitToProject } from '../../../config/socket.js';
+import { ActivityLog } from '../entities/activity-log.entity.js';
 
 export interface LogParams {
   organizationId: string;
@@ -56,12 +56,7 @@ function maskSensitiveData(obj: any): any {
 export class ActivityService extends BaseService {
   private repo = AppDataSource.getRepository(ActivityLog);
 
-  /**
-   * Log an activity. This runs asynchronously (non-blocking) and handles
-   * sensitive data masking and cryptographic log chaining.
-   */
   async log(params: LogParams): Promise<void> {
-    // Run asynchronously without awaiting in main thread to optimize performance
     Promise.resolve().then(async () => {
       try {
         const maskedMetadata = params.metadata
@@ -74,12 +69,8 @@ export class ActivityService extends BaseService {
           ? maskSensitiveData(params.afterState)
           : undefined;
 
-        // Cryptographic log chaining — use a DB-level advisory lock keyed by
-        // orgId to prevent concurrent writes from branching the hash chain.
         let saved: ActivityLog;
         await AppDataSource.transaction(async (em) => {
-          // PostgreSQL advisory lock: ensures only one writer computes the chain
-          // for this org at a time. The lock is released at end of transaction.
           const lockKey = Buffer.from(
             params.organizationId.replace(/-/g, '').slice(0, 16),
             'hex',
@@ -128,10 +119,6 @@ export class ActivityService extends BaseService {
           saved = await em.save(entry);
         });
 
-        // Route to the narrowest applicable room to minimise fan-out.
-        // Project-scoped resource types go to the project room (only users
-        // who are viewing that project receive the event).
-        // Org-scoped types (billing, members, roles, auth) go to the org room.
         const projectScopedTypes = new Set([
           'TASK',
           'COMMENT',
@@ -153,8 +140,6 @@ export class ActivityService extends BaseService {
           emitToOrg(params.organizationId, 'activity:new', saved!);
         }
 
-        // Always send a lightweight stats-dirty signal to the org room so the
-        // dashboard can debounce-refresh its aggregated counters.
         emitToOrg(params.organizationId, 'org:stats_dirty', null);
       } catch (err) {
         this.logger.error('Failed to save activity log in background', err);
@@ -250,10 +235,6 @@ export class ActivityService extends BaseService {
       .getRawMany();
   }
 
-  /**
-   * Cryptographic integrity audit verification tool.
-   * Walks through logs sequentially to check for tampering.
-   */
   async verifyIntegrity(
     organizationId: string,
   ): Promise<{ isValid: boolean; tamperedLogIds: string[] }> {

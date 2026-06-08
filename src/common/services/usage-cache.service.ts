@@ -5,21 +5,11 @@ import { OrganizationMember } from '../../modules/organization/entities/organiza
 import { Project } from '../../modules/project/entities/project.entity.js';
 import { Logger } from '../logger/logger.js';
 
-const CACHE_TTL_SECONDS = 300; // 5-minute cache
+const CACHE_TTL_SECONDS = 300;
 
-/**
- * Fix #6: Redis-backed usage cache to eliminate per-request SUM() aggregation queries.
- *
- * Instead of running `SELECT SUM(size) FROM project_files WHERE org_id = ?`
- * on EVERY authenticated request (subscription.middleware.ts), we:
- *   1. Cache the result in Redis with a 5-minute TTL
- *   2. Invalidate on file upload/delete
- *   3. Fall back to DB on cache miss
- */
 export class UsageCacheService {
   private static keyPrefix = 'usage';
 
-  // ── Storage ────────────────────────────────────────────
   static async getStorageBytes(organizationId: string): Promise<number> {
     const cacheKey = `${this.keyPrefix}:storage:${organizationId}`;
 
@@ -29,10 +19,11 @@ export class UsageCacheService {
         return parseInt(cached, 10);
       }
     } catch (err) {
-      Logger.warn(`[UsageCache] Redis read failed for ${cacheKey}, falling back to DB`);
+      Logger.warn(
+        `[UsageCache] Redis read failed for ${cacheKey}, falling back to DB`,
+      );
     }
 
-    // Cache miss — query DB and cache
     const totalBytes = await this.queryStorageFromDb(organizationId);
     await this.setCache(cacheKey, totalBytes);
     return totalBytes;
@@ -47,7 +38,6 @@ export class UsageCacheService {
     }
   }
 
-  // ── Members ────────────────────────────────────────────
   static async getMemberCount(organizationId: string): Promise<number> {
     const cacheKey = `${this.keyPrefix}:members:${organizationId}`;
 
@@ -57,7 +47,9 @@ export class UsageCacheService {
         return parseInt(cached, 10);
       }
     } catch (err) {
-      Logger.warn(`[UsageCache] Redis read failed for ${cacheKey}, falling back to DB`);
+      Logger.warn(
+        `[UsageCache] Redis read failed for ${cacheKey}, falling back to DB`,
+      );
     }
 
     const count = await AppDataSource.getRepository(OrganizationMember).count({
@@ -76,7 +68,6 @@ export class UsageCacheService {
     }
   }
 
-  // ── Projects ───────────────────────────────────────────
   static async getActiveProjectCount(organizationId: string): Promise<number> {
     const cacheKey = `${this.keyPrefix}:projects:${organizationId}`;
 
@@ -86,7 +77,9 @@ export class UsageCacheService {
         return parseInt(cached, 10);
       }
     } catch (err) {
-      Logger.warn(`[UsageCache] Redis read failed for ${cacheKey}, falling back to DB`);
+      Logger.warn(
+        `[UsageCache] Redis read failed for ${cacheKey}, falling back to DB`,
+      );
     }
 
     const count = await AppDataSource.getRepository(Project).count({
@@ -105,7 +98,6 @@ export class UsageCacheService {
     }
   }
 
-  // ── Invalidate all usage metrics for an org ────────────
   static async invalidateAll(organizationId: string): Promise<void> {
     await Promise.all([
       this.invalidateStorage(organizationId),
@@ -114,8 +106,9 @@ export class UsageCacheService {
     ]);
   }
 
-  // ── Internal helpers ───────────────────────────────────
-  private static async queryStorageFromDb(organizationId: string): Promise<number> {
+  private static async queryStorageFromDb(
+    organizationId: string,
+  ): Promise<number> {
     const fileRepo = AppDataSource.getRepository(ProjectFile);
     const result = await fileRepo
       .createQueryBuilder('file')

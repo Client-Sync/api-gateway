@@ -12,29 +12,27 @@ interface ExportData {
   activityLogs: Record<string, any>[];
 }
 
-/**
- * GDPR-compliant data export service.
- *
- * Exports all user data across all organizations they belong to.
- * Returns structured JSON suitable for download.
- */
 export class DataExportService {
-  /**
-   * Export all data for a user (GDPR Article 20 — Right to Data Portability).
-   */
   async exportUserData(userId: string): Promise<ExportData> {
     Logger.info(`[DataExport] Starting full export for user ${userId}`);
 
-    const [user, organizations, projects, tasks, timeEntries, comments, activityLogs] =
-      await Promise.all([
-        this.exportUser(userId),
-        this.exportOrganizations(userId),
-        this.exportProjects(userId),
-        this.exportTasks(userId),
-        this.exportTimeEntries(userId),
-        this.exportComments(userId),
-        this.exportActivityLogs(userId),
-      ]);
+    const [
+      user,
+      organizations,
+      projects,
+      tasks,
+      timeEntries,
+      comments,
+      activityLogs,
+    ] = await Promise.all([
+      this.exportUser(userId),
+      this.exportOrganizations(userId),
+      this.exportProjects(userId),
+      this.exportTasks(userId),
+      this.exportTimeEntries(userId),
+      this.exportComments(userId),
+      this.exportActivityLogs(userId),
+    ]);
 
     Logger.info(`[DataExport] Export complete for user ${userId}`);
 
@@ -54,7 +52,9 @@ export class DataExportService {
    * Delete all user data (GDPR Article 17 — Right to Erasure).
    * Soft-deletes where possible, hard-deletes anonymous data.
    */
-  async deleteUserData(userId: string): Promise<{ deletedCounts: Record<string, number> }> {
+  async deleteUserData(
+    userId: string,
+  ): Promise<{ deletedCounts: Record<string, number> }> {
     Logger.warn(`[DataExport] Starting data deletion for user ${userId}`);
 
     const counts: Record<string, number> = {};
@@ -108,7 +108,9 @@ export class DataExportService {
     );
     counts.userAnonymized = 1;
 
-    Logger.warn(`[DataExport] Data deletion complete for user ${userId}: ${JSON.stringify(counts)}`);
+    Logger.warn(
+      `[DataExport] Data deletion complete for user ${userId}: ${JSON.stringify(counts)}`,
+    );
     return { deletedCounts: counts };
   }
 
@@ -123,7 +125,9 @@ export class DataExportService {
     return rows[0] || {};
   }
 
-  private async exportOrganizations(userId: string): Promise<Record<string, any>[]> {
+  private async exportOrganizations(
+    userId: string,
+  ): Promise<Record<string, any>[]> {
     return AppDataSource.query(
       `SELECT o.id, o.name, o.slug, om.created_at as joined_at
        FROM organizations o
@@ -153,7 +157,9 @@ export class DataExportService {
     );
   }
 
-  private async exportTimeEntries(userId: string): Promise<Record<string, any>[]> {
+  private async exportTimeEntries(
+    userId: string,
+  ): Promise<Record<string, any>[]> {
     return AppDataSource.query(
       `SELECT id, description, started_at, ended_at, duration_minutes, task_id, project_id, created_at
        FROM time_entries
@@ -171,7 +177,9 @@ export class DataExportService {
     );
   }
 
-  private async exportActivityLogs(userId: string): Promise<Record<string, any>[]> {
+  private async exportActivityLogs(
+    userId: string,
+  ): Promise<Record<string, any>[]> {
     return AppDataSource.query(
       `SELECT id, action, resource_type, resource_id, created_at
        FROM activity_logs

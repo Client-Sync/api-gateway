@@ -22,7 +22,7 @@ export class CustomFieldValue extends BaseEntity {
   customField?: CustomField;
 
   @Column({ type: 'text', nullable: true })
-  value?: string; // Stringified field representation
+  value?: string;
 
   @Column({ name: 'organization_id', type: 'uuid' })
   organizationId!: string;

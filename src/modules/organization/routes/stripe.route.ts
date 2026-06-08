@@ -1,15 +1,11 @@
-import express, { Router } from 'express';
+import { Router } from 'express';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
 import { StripeController } from '../controllers/stripe.controller.js';
 
 const router = Router();
 const controller = new StripeController();
 
-// ─── Public (no auth) ───────────────────────────────────────────────────────
-// Returns pricing config and plan limits — safe for a public pricing page
 router.get('/plans', controller.getPlans);
-
-// ─── Authenticated routes ────────────────────────────────────────────────────
 
 router.post(
   '/:id/stripe/checkout',
@@ -67,7 +63,6 @@ router.get(
   controller.getUpcomingInvoice,
 );
 
-// GET /organizations/:id/stripe/proration?plan=PRO&cadence=MONTHLY
 router.get(
   '/:id/stripe/proration',
   AuthMiddleware.authenticate,

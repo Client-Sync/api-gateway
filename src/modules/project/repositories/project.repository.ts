@@ -33,7 +33,7 @@ export class ProjectRepository {
     return this.repo.find({
       where: { organization: { slug }, isArchived: false, isPrivate: false },
       relations: {
-        organization: true
+        organization: true,
       } as any,
       order: { createdAt: 'DESC' },
     });
@@ -43,7 +43,7 @@ export class ProjectRepository {
     return this.repo.findOne({
       where: { id, organization: { slug }, isPrivate: false },
       relations: {
-        organization: true
+        organization: true,
       } as any,
     });
   };
@@ -85,7 +85,6 @@ export class ProjectRepository {
 
   delete = async (id: string, organizationId: string) => {
     return AppDataSource.transaction(async (manager) => {
-      // Soft delete all related records
       const conditions = { projectId: id, organizationId };
 
       await Promise.all([

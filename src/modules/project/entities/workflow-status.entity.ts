@@ -15,7 +15,7 @@ export class WorkflowStatus extends BaseEntity {
   color!: string;
 
   @Column({ type: 'varchar', length: 20 })
-  category!: StatusCategory; // Maps to TODO, IN_PROGRESS, DONE, CANCELLED
+  category!: StatusCategory;
 
   @Column({ name: 'sort_order', type: 'int', default: 0 })
   sortOrder!: number;

@@ -1,12 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
 import { BaseController } from '../../../common/base/base.controller.js';
 import { Logger } from '../../../common/logger/logger.js';
-import { OrganizationService } from '../services/organization.service.js';
 import {
   getCountryCode,
-  getDefaultTimezone,
   getDefaultCurrency,
+  getDefaultTimezone,
 } from '../../../common/utils/geo.utils.js';
+import { OrganizationService } from '../services/organization.service.js';
 
 export class OrganizationController extends BaseController {
   private readonly service = new OrganizationService();
@@ -139,7 +139,7 @@ export class OrganizationController extends BaseController {
     next: NextFunction,
   ) => {
     try {
-      const { status } = req.body; // 'ACTIVE' | 'SUSPENDED'
+      const { status } = req.body;
       const result = await this.service.updateMemberStatus(
         req.params.id as string,
         req.params.memberId as string,
@@ -164,9 +164,6 @@ export class OrganizationController extends BaseController {
     }
   };
 
-  /** GET /organizations/:id/members/:memberId/permissions
-   *  Returns the computed effective permission set for any member.
-   *  Admins only — used for "what can this user do?" auditing. */
   getPolicy = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { AppDataSource } = await import('../../../config/data-source.js');
