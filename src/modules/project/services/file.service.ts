@@ -39,7 +39,14 @@ export class FileService extends BaseService {
     if (!project) return [];
     return this.repo.find({
       where: { projectId, organizationId: project.organizationId },
-      select: ['id', 'name', 'url', 'mimeType', 'size', 'createdAt'] as any,
+      select: {
+        id: true,
+        name: true,
+        url: true,
+        mimeType: true,
+        size: true,
+        createdAt: true,
+      },
       order: { createdAt: 'DESC' },
     });
   }

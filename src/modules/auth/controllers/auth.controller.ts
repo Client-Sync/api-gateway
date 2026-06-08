@@ -48,7 +48,7 @@ export class AuthController extends BaseController {
 
       if (!orgId) {
         const orgRepo = AppDataSource.getRepository('organizations');
-        const firstOrg = await orgRepo.findOne({ select: ['id'] as any });
+        const firstOrg = await orgRepo.findOne({ select: { id: true } as any });
         orgId = firstOrg?.id;
       }
 
@@ -187,7 +187,7 @@ export class AuthController extends BaseController {
         const tokenRepo = AppDataSource.getRepository('refresh_tokens');
         const storedToken = await tokenRepo.findOne({
           where: { token: refreshToken },
-          select: ['userId'] as any,
+          select: { userId: true } as any,
         });
         userId = (storedToken as any)?.userId;
       } catch {}

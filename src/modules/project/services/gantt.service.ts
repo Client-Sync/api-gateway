@@ -45,7 +45,7 @@ export class GanttService {
       const userRepo = AppDataSource.getRepository(User);
       const users = await userRepo.find({
         where: { id: In(allAssigneeIds) },
-        select: ['id', 'name'] as any,
+        select: { id: true, name: true },
       });
       usersMap = users.reduce(
         (acc, user) => {
