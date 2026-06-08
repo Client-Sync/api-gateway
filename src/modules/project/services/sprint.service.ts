@@ -42,6 +42,7 @@ export class SprintService extends BaseService {
       startDate?: Date;
       endDate?: Date;
       status?: SprintStatus;
+      goal?: string;
     },
   ) {
     return this.safeExecute(async () => {
@@ -49,7 +50,12 @@ export class SprintService extends BaseService {
         where: { id, organizationId },
       });
       if (!sprint) throw new Error('Sprint not found');
-      await this.sprintRepo.update({ id, organizationId }, data);
+      if (data.name !== undefined) sprint.name = data.name;
+      if (data.startDate !== undefined) sprint.startDate = data.startDate;
+      if (data.endDate !== undefined) sprint.endDate = data.endDate;
+      if (data.status !== undefined) sprint.status = data.status;
+      if (data.goal !== undefined) sprint.goal = data.goal;
+      await this.sprintRepo.save(sprint);
       return this.sprintRepo.findOne({ where: { id } });
     }, 'SprintService.update');
   }
@@ -69,7 +75,8 @@ export class SprintService extends BaseService {
     id: string,
     organizationId: string,
     data: {
-      fallbackAction: 'backlog' | 'next-sprint';
+      fallbackSprintId?: string;
+      fallbackAction?: string;
       targetSprintId?: string;
     },
   ) {
@@ -79,16 +86,12 @@ export class SprintService extends BaseService {
       });
       if (!sprint) throw new Error('Sprint not found');
 
-      // Update status to COMPLETED
-      sprint.status = SprintStatus.COMPLETED;
-      await this.sprintRepo.save(sprint);
+      // Determine target sprint id for incomplete task migration
+      const targetId = data.fallbackSprintId || data.targetSprintId;
 
-      // Find all incomplete tasks in this sprint
+      // Move incomplete tasks
       const incompleteTasks = await this.taskRepo.find({
-        where: {
-          sprintId: id,
-          organizationId,
-        },
+        where: { sprintId: id, organizationId },
       });
 
       const tasksToMove = incompleteTasks.filter(
@@ -96,28 +99,44 @@ export class SprintService extends BaseService {
       );
 
       if (tasksToMove.length > 0) {
-        if (data.fallbackAction === 'next-sprint' && data.targetSprintId) {
+        if (targetId) {
           const targetSprint = await this.sprintRepo.findOne({
-            where: { id: data.targetSprintId, organizationId },
+            where: { id: targetId, organizationId },
           });
           if (!targetSprint) throw new Error('Target sprint not found');
 
           for (const task of tasksToMove) {
-            task.sprintId = data.targetSprintId;
+            task.sprintId = targetId;
           }
         } else {
           // Move to backlog
           for (const task of tasksToMove) {
-            (task as any).sprintId = null; // null in TypeORM sets to null
+            (task as any).sprintId = null;
           }
         }
         await this.taskRepo.save(tasksToMove);
       }
 
-      return {
-        sprint,
-        rolledOverCount: tasksToMove.length,
-      };
+      // Compute completed and planned points from all tasks in this sprint
+      const allSprintTasks = await this.taskRepo.find({
+        where: { sprintId: id, organizationId },
+      });
+
+      sprint.completedPoints = allSprintTasks
+        .filter((t) => t.status === TaskStatus.DONE)
+        .reduce((sum, t) => sum + (t.storyPoints || 0), 0);
+
+      sprint.plannedPoints = allSprintTasks.reduce(
+        (sum, t) => sum + (t.storyPoints || 0),
+        0,
+      );
+
+      sprint.status = SprintStatus.COMPLETED;
+      sprint.completedAt = new Date();
+
+      await this.sprintRepo.save(sprint);
+
+      return sprint;
     }, 'SprintService.completeSprint');
   }
 

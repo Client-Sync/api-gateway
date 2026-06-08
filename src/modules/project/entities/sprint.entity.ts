@@ -44,6 +44,9 @@ export class Sprint extends BaseEntity {
   @Column({ name: 'completed_points', type: 'int', default: 0 })
   completedPoints!: number;
 
+  @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
+  completedAt?: Date;
+
   @Column({ type: 'text', nullable: true })
   retrospective?: string;
 

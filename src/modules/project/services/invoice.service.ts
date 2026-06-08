@@ -19,7 +19,8 @@ export class InvoiceService extends BaseService {
     customLineItems?: Array<{
       description: string;
       quantity: number;
-      price: number;
+      unitPrice?: number;
+      price?: number;
     }>;
     dueDate?: Date;
     clientNotes?: string;
@@ -72,11 +73,12 @@ export class InvoiceService extends BaseService {
 
       if (data.customLineItems) {
         for (const item of data.customLineItems) {
-          const amount = item.quantity * item.price;
+          const unitPrice = item.unitPrice ?? item.price ?? 0;
+          const amount = item.quantity * unitPrice;
           lineItems.push({
             description: item.description,
             quantity: item.quantity,
-            price: item.price,
+            price: unitPrice,
           });
           totalAmount += amount;
         }
@@ -164,5 +166,30 @@ export class InvoiceService extends BaseService {
 
       return this.repo.save(invoice);
     }, 'InvoiceService.updateStatus');
+  }
+
+  async voidInvoice(invoiceId: string, orgId: string) {
+    return this.safeExecute(async () => {
+      const invoice = await this.repo.findOne({
+        where: { id: invoiceId, organizationId: orgId },
+      });
+      if (!invoice) throw new AppError('Invoice not found', 404);
+      if (invoice.status === InvoiceStatus.PAID) {
+        throw new AppError('Cannot void a paid invoice', 400);
+      }
+      invoice.status = InvoiceStatus.VOID;
+      return this.repo.save(invoice);
+    }, 'InvoiceService.voidInvoice');
+  }
+
+  async sendInvoice(invoiceId: string, orgId: string) {
+    return this.safeExecute(async () => {
+      const invoice = await this.repo.findOne({
+        where: { id: invoiceId, organizationId: orgId },
+      });
+      if (!invoice) throw new AppError('Invoice not found', 404);
+      invoice.status = InvoiceStatus.SENT;
+      return this.repo.save(invoice);
+    }, 'InvoiceService.sendInvoice');
   }
 }

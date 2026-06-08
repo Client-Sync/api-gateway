@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import { AuthMiddleware } from '../../../common/middleware/auth.middleware.js';
 import { validateFileType } from '../../../common/middleware/file-validation.middleware.js';
@@ -27,6 +27,14 @@ import { WorkflowStatusController } from '../controllers/workflow-status.control
 import { DashboardWidgetController } from '../controllers/dashboard-widget.controller.js';
 import { ProjectImportController } from '../controllers/project-import.controller.js';
 import { Container } from '../../../common/services/container.js';
+import { AppDataSource } from '../../../config/data-source.js';
+import { MilestoneService } from '../services/milestone.service.js';
+import { ProjectMemberService } from '../services/project-member.service.js';
+import { TaskService } from '../services/task.service.js';
+import { InvoiceService } from '../services/invoice.service.js';
+import { Project } from '../entities/project.entity.js';
+import { Task, TaskStatus } from '../entities/task.entity.js';
+import { Sprint, SprintStatus } from '../entities/sprint.entity.js';
 
 import {
   createProjectSchema,
@@ -1254,6 +1262,335 @@ router.get(
   AuthMiddleware.authenticate,
   AuthMiddleware.requireOrgFromParam,
   searchController.globalSearch,
+);
+
+// ── Milestones ──
+const milestoneService = new MilestoneService();
+
+router.get(
+  '/:orgId/projects/:projectId/milestones',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await milestoneService.list(
+        req.params.projectId,
+        req.params.orgId,
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.post(
+  '/:orgId/projects/:projectId/milestones',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:update'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await milestoneService.create({
+        ...req.body,
+        projectId: req.params.projectId,
+        organizationId: req.params.orgId,
+        createdBy: (req as any).user.id,
+      });
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.patch(
+  '/:orgId/projects/:projectId/milestones/:milestoneId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:update'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await milestoneService.update(
+        req.params.milestoneId,
+        req.params.orgId,
+        req.body,
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.delete(
+  '/:orgId/projects/:projectId/milestones/:milestoneId',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:update'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await milestoneService.delete(
+        req.params.milestoneId,
+        req.params.orgId,
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Member Role Change ──
+const projectMemberService = new ProjectMemberService();
+
+router.patch(
+  '/:orgId/projects/:projectId/members/:memberId/role',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:update'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await projectMemberService.updateMemberRole(
+        req.params.projectId,
+        req.params.memberId,
+        req.params.orgId,
+        req.body.role,
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Leave Project ──
+router.post(
+  '/:orgId/projects/:projectId/members/leave',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await projectMemberService.leaveProject(
+        req.params.projectId,
+        req.params.orgId,
+        (req as any).user.id,
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Task Watch ──
+const taskService = new TaskService();
+
+router.post(
+  '/:orgId/projects/:projectId/tasks/:taskId/watch',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await taskService.watchTask(
+        req.params.taskId,
+        (req as any).user.id,
+        req.params.orgId,
+      );
+      res.json({ success: true, data: null });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.delete(
+  '/:orgId/projects/:projectId/tasks/:taskId/watch',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await taskService.unwatchTask(
+        req.params.taskId,
+        (req as any).user.id,
+        req.params.orgId,
+      );
+      res.json({ success: true, data: null });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Invoice Actions ──
+const invoiceService = new InvoiceService();
+
+router.patch(
+  '/:orgId/projects/:projectId/invoices/:invoiceId/void',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:update'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await invoiceService.voidInvoice(
+        req.params.invoiceId,
+        req.params.orgId,
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.post(
+  '/:orgId/projects/:projectId/invoices/:invoiceId/send',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:update'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await invoiceService.sendInvoice(
+        req.params.invoiceId,
+        req.params.orgId,
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Project Health ──
+router.get(
+  '/:orgId/projects/:projectId/health',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const projectRepo = AppDataSource.getRepository(Project);
+      const taskRepo = AppDataSource.getRepository(Task);
+
+      const project = await projectRepo.findOne({
+        where: { id: req.params.projectId, organizationId: req.params.orgId },
+      });
+      if (!project) {
+        res.status(404).json({ success: false, message: 'Project not found' });
+        return;
+      }
+
+      const tasks = await taskRepo.find({
+        where: {
+          projectId: req.params.projectId,
+          organizationId: req.params.orgId,
+          isArchived: false,
+        },
+      });
+
+      const doneTasks = tasks.filter((t) => t.status === TaskStatus.DONE);
+      const openTaskCount = tasks.filter(
+        (t) => t.status !== TaskStatus.DONE,
+      ).length;
+      const now = new Date();
+      const overdueCount = tasks.filter(
+        (t) =>
+          t.dueDate &&
+          new Date(t.dueDate) < now &&
+          t.status !== TaskStatus.DONE,
+      ).length;
+      const completionRate =
+        tasks.length > 0 ? (doneTasks.length / tasks.length) * 100 : 0;
+
+      const lastMs = project.updatedAt.getTime();
+      const nowMs = Date.now();
+      const hoursSinceUpdate = (nowMs - lastMs) / 3600000;
+
+      const healthOverride = (project as any).healthOverride as
+        | string
+        | undefined;
+      const pulse =
+        healthOverride ||
+        (overdueCount > 3
+          ? 'AT_RISK'
+          : hoursSinceUpdate > 72
+            ? 'STAGNANT'
+            : 'HEALTHY');
+
+      res.json({
+        success: true,
+        data: {
+          pulse,
+          lastActivity: project.updatedAt,
+          openTaskCount,
+          overdueCount,
+          completionRate,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Automation Runs ──
+router.get(
+  '/:orgId/projects/:projectId/automation-runs',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rows = await AppDataSource.query(
+        `SELECT ar.*, a.name AS automation_name, a.trigger_type, a.action_type AS automation_action_type
+         FROM automation_runs ar
+         JOIN automations a ON a.id = ar.automation_id
+         WHERE ar.organization_id = $1
+           AND a.project_id = $2
+         ORDER BY ar.created_at DESC
+         LIMIT 50`,
+        [req.params.orgId, req.params.projectId],
+      );
+      res.json({ success: true, data: rows });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Sprint Velocity ──
+router.get(
+  '/:orgId/projects/:projectId/sprints/velocity',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.authorize('projects:read'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const sprintRepo = AppDataSource.getRepository(Sprint);
+      const sprints = await sprintRepo.find({
+        where: {
+          projectId: req.params.projectId,
+          organizationId: req.params.orgId,
+          status: SprintStatus.COMPLETED,
+        },
+        order: { endDate: 'ASC' },
+      });
+
+      const data = sprints.map((s) => ({
+        id: s.id,
+        name: s.name,
+        startDate: s.startDate,
+        endDate: s.endDate,
+        plannedPoints: s.plannedPoints,
+        completedPoints: s.completedPoints,
+      }));
+
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
 );
 
 export default router;

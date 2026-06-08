@@ -1,3 +1,4 @@
+import { IsNull, Or, Equal } from 'typeorm';
 import { AppDataSource } from '../../../config/data-source.js';
 import { Comment, CommentVisibility } from '../entities/comment.entity.js';
 import { User } from '../../user/entities/user.entity.js';
@@ -15,14 +16,26 @@ export class CommentService extends BaseService {
   private userRepo = AppDataSource.getRepository(User);
   private notificationService = new NotificationService();
 
-  async listByProject(projectId: string, organizationId: string) {
+  async listByProject(
+    projectId: string,
+    organizationId: string,
+    visibilityFilter?: 'PUBLIC' | 'INTERNAL' | 'ALL',
+  ) {
+    const visibilityWhere = this.buildVisibilityWhere(visibilityFilter);
     const comments = await this.repo.find({
-      where: { projectId, organizationId },
+      where: visibilityWhere
+        ? [
+            { projectId, organizationId, ...visibilityWhere[0] },
+            ...(visibilityWhere.length > 1
+              ? [{ projectId, organizationId, ...visibilityWhere[1] }]
+              : []),
+          ]
+        : { projectId, organizationId },
       relations: {
         user: true,
         replyTo: {
-          user: true
-        }
+          user: true,
+        },
       } as any,
       order: { createdAt: 'ASC' },
     });
@@ -41,14 +54,26 @@ export class CommentService extends BaseService {
     }));
   }
 
-  async listByTask(taskId: string, organizationId: string) {
+  async listByTask(
+    taskId: string,
+    organizationId: string,
+    visibilityFilter?: 'PUBLIC' | 'INTERNAL' | 'ALL',
+  ) {
+    const visibilityWhere = this.buildVisibilityWhere(visibilityFilter);
     const comments = await this.repo.find({
-      where: { taskId, organizationId },
+      where: visibilityWhere
+        ? [
+            { taskId, organizationId, ...visibilityWhere[0] },
+            ...(visibilityWhere.length > 1
+              ? [{ taskId, organizationId, ...visibilityWhere[1] }]
+              : []),
+          ]
+        : { taskId, organizationId },
       relations: {
         user: true,
         replyTo: {
-          user: true
-        }
+          user: true,
+        },
       } as any,
       order: { createdAt: 'ASC' },
     });
@@ -72,7 +97,7 @@ export class CommentService extends BaseService {
     const project = await projectRepo.findOne({
       where: { id: projectId, organization: { slug } },
       relations: {
-        organization: true
+        organization: true,
       } as any,
     });
     if (!project) return [];
@@ -95,7 +120,7 @@ export class CommentService extends BaseService {
         user: { id: true, name: true, avatarUrl: true },
       },
       relations: {
-        user: true
+        user: true,
       } as any,
       order: { createdAt: 'ASC' },
     });
@@ -169,11 +194,11 @@ export class CommentService extends BaseService {
       const fullComment = await this.repo.findOne({
         where: { id: saved.id },
         relations: {
-        user: true,
-        replyTo: {
-          user: true
-        }
-      } as any,
+          user: true,
+          replyTo: {
+            user: true,
+          },
+        } as any,
       });
 
       if (fullComment) {
@@ -228,11 +253,11 @@ export class CommentService extends BaseService {
       const fullComment = await this.repo.findOne({
         where: { id: updated.id },
         relations: {
-        user: true,
-        replyTo: {
-          user: true
-        }
-      } as any,
+          user: true,
+          replyTo: {
+            user: true,
+          },
+        } as any,
       });
 
       if (fullComment) {
@@ -299,11 +324,11 @@ export class CommentService extends BaseService {
       const updated = await this.repo.findOne({
         where: { id },
         relations: {
-        user: true,
-        replyTo: {
-          user: true
-        }
-      } as any,
+          user: true,
+          replyTo: {
+            user: true,
+          },
+        } as any,
       });
 
       if (updated) {
@@ -342,11 +367,11 @@ export class CommentService extends BaseService {
       const updated = await this.repo.findOne({
         where: { id: commentId },
         relations: {
-        user: true,
-        replyTo: {
-          user: true
-        }
-      } as any,
+          user: true,
+          replyTo: {
+            user: true,
+          },
+        } as any,
       });
 
       if (updated) {
@@ -383,11 +408,11 @@ export class CommentService extends BaseService {
       const updated = await this.repo.findOne({
         where: { id: commentId },
         relations: {
-        user: true,
-        replyTo: {
-          user: true
-        }
-      } as any,
+          user: true,
+          replyTo: {
+            user: true,
+          },
+        } as any,
       });
 
       if (updated) {
@@ -399,6 +424,20 @@ export class CommentService extends BaseService {
       }
       return updated;
     }, 'CommentService.toggleDecision');
+  }
+
+  private buildVisibilityWhere(
+    visibilityFilter?: 'PUBLIC' | 'INTERNAL' | 'ALL',
+  ): Array<Partial<Comment>> | null {
+    if (!visibilityFilter || visibilityFilter === 'ALL') return null;
+    if (visibilityFilter === 'PUBLIC') {
+      return [
+        { visibility: CommentVisibility.PUBLIC },
+        { visibility: IsNull() as any },
+      ];
+    }
+    // INTERNAL
+    return [{ visibility: CommentVisibility.INTERNAL }];
   }
 
   private async extractMentions(content: string): Promise<string[]> {
@@ -420,8 +459,8 @@ export class CommentService extends BaseService {
       where: { id: comment.projectId },
       relations: {
         members: {
-          user: true
-        }
+          user: true,
+        },
       } as any,
     });
 

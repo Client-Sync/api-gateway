@@ -1,5 +1,6 @@
 import { AppDataSource } from '../../../config/data-source.js';
 import { Task, TaskStatus } from '../entities/task.entity.js';
+import { AppError } from '../../../common/exceptions/app-error.js';
 import { In, IsNull } from 'typeorm';
 import { BaseService } from '../../../common/base/base.service.js';
 import { ActivityService } from '../../activity/services/activity.service.js';
@@ -102,6 +103,33 @@ export class TaskService extends BaseService {
     if (filters.search) {
       qb.andWhere('(task.name ILIKE :search OR task.taskKey ILIKE :search)', {
         search: `%${filters.search}%`,
+      });
+    }
+
+    if (filters.dueDateFrom) {
+      qb.andWhere('task.dueDate >= :dueDateFrom', {
+        dueDateFrom: new Date(filters.dueDateFrom),
+      });
+    }
+
+    if (filters.dueDateTo) {
+      qb.andWhere('task.dueDate <= :dueDateTo', {
+        dueDateTo: new Date(filters.dueDateTo),
+      });
+    }
+
+    if (filters.labelId) {
+      qb.innerJoin(
+        'task.labels',
+        'filterLabel',
+        'filterLabel.id IN (:...labelIds)',
+        { labelIds: filters.labelId.split(',') },
+      );
+    }
+
+    if (filters.watcherId) {
+      qb.andWhere('task.watcherIds LIKE :watcherIdFilter', {
+        watcherIdFilter: '%' + filters.watcherId + '%',
       });
     }
 
@@ -408,6 +436,16 @@ export class TaskService extends BaseService {
       const task = this.repo.create(data);
       const saved = await this.repo.save(task);
 
+      // Run org-wide TASK_CREATED automations (ADD_LABEL, SET_DUE_DATE, etc.)
+      try {
+        const { AutomationEngineService } =
+          await import('./automation-engine.service.js');
+        const engine = new AutomationEngineService();
+        await engine.runCreatedAutomations(saved, data.organizationId);
+      } catch (automationErr) {
+        Logger.warn('Automation engine error on task create', automationErr);
+      }
+
       // Run TASK_CREATED automations on creation
       const automationEngine = new AutomationEngineService();
       const finalSaved = await automationEngine.runAutomations(
@@ -492,6 +530,10 @@ export class TaskService extends BaseService {
       }
       if (data.assigneeIds) {
         data.assigneeIds = data.assigneeIds.filter((id: string) => !!id);
+      }
+
+      if (data.watcherIds) {
+        data.watcherIds = (data.watcherIds as string[]).filter((id) => !!id);
       }
 
       const task = await this.repo.findOne({ where: { id, organizationId } });
@@ -964,5 +1006,36 @@ export class TaskService extends BaseService {
 
       return { headers, rows };
     }, 'TaskService.getTasksCsvData');
+  }
+
+  async watchTask(
+    taskId: string,
+    userId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const task = await this.repo.findOne({
+      where: { id: taskId, organizationId } as any,
+    });
+    if (!task) throw new AppError('Task not found', 404);
+    const watchers: string[] = task.watcherIds || [];
+    if (!watchers.includes(userId)) {
+      watchers.push(userId);
+      await this.repo.update({ id: taskId } as any, { watcherIds: watchers });
+    }
+  }
+
+  async unwatchTask(
+    taskId: string,
+    userId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const task = await this.repo.findOne({
+      where: { id: taskId, organizationId } as any,
+    });
+    if (!task) throw new AppError('Task not found', 404);
+    const watchers: string[] = (task.watcherIds || []).filter(
+      (id: string) => id !== userId,
+    );
+    await this.repo.update({ id: taskId } as any, { watcherIds: watchers });
   }
 }

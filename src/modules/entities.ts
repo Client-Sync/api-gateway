@@ -27,6 +27,7 @@ import { TaskLabel } from './project/entities/task-label.entity.js';
 import { TimeEntry } from './project/entities/time-entry.entity.js';
 import { TaskDependency } from './project/entities/task-dependency.entity.js';
 import { TaskHistory } from './project/entities/task-history.entity.js';
+import { Milestone } from './project/entities/milestone.entity.js';
 import { Sprint } from './project/entities/sprint.entity.js';
 import { CustomField } from './project/entities/custom-field.entity.js';
 import { CustomFieldValue } from './project/entities/custom-field-value.entity.js';
@@ -76,6 +77,7 @@ export const entities = [
   TimeEntry,
   TaskDependency,
   TaskHistory,
+  Milestone,
   Sprint,
   CustomField,
   CustomFieldValue,
