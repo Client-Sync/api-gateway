@@ -14,6 +14,7 @@ import { env } from '../../../config/env.js';
 import { sanitize } from '../../../common/utils/sanitize.utils.js';
 import { TaskHistoryService } from './task-history.service.js';
 import { AutomationEngineService } from './automation-engine.service.js';
+import { Logger } from '../../../common/logger/logger.js';
 import { getIO } from '../../../config/socket.js';
 
 export class TaskService extends BaseService {
@@ -443,7 +444,9 @@ export class TaskService extends BaseService {
         const engine = new AutomationEngineService();
         await engine.runCreatedAutomations(saved, data.organizationId);
       } catch (automationErr) {
-        Logger.warn('Automation engine error on task create', automationErr);
+        Logger.warn(
+          `Automation engine error on task create: ${String(automationErr)}`,
+        );
       }
 
       // Run TASK_CREATED automations on creation

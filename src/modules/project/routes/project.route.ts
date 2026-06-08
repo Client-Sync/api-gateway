@@ -1274,10 +1274,9 @@ router.get(
   AuthMiddleware.authorize('projects:read'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await milestoneService.list(
-        req.params.projectId,
-        req.params.orgId,
-      );
+      const orgId = String(req.params.orgId);
+      const projectId = String(req.params.projectId);
+      const data = await milestoneService.list(projectId, orgId);
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -1292,10 +1291,12 @@ router.post(
   AuthMiddleware.authorize('projects:update'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const orgId = String(req.params.orgId);
+      const projectId = String(req.params.projectId);
       const data = await milestoneService.create({
         ...req.body,
-        projectId: req.params.projectId,
-        organizationId: req.params.orgId,
+        projectId,
+        organizationId: orgId,
         createdBy: (req as any).user.id,
       });
       res.json({ success: true, data });
@@ -1312,11 +1313,9 @@ router.patch(
   AuthMiddleware.authorize('projects:update'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await milestoneService.update(
-        req.params.milestoneId,
-        req.params.orgId,
-        req.body,
-      );
+      const orgId = String(req.params.orgId);
+      const milestoneId = String(req.params.milestoneId);
+      const data = await milestoneService.update(milestoneId, orgId, req.body);
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -1331,10 +1330,9 @@ router.delete(
   AuthMiddleware.authorize('projects:update'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await milestoneService.delete(
-        req.params.milestoneId,
-        req.params.orgId,
-      );
+      const orgId = String(req.params.orgId);
+      const milestoneId = String(req.params.milestoneId);
+      const data = await milestoneService.delete(milestoneId, orgId);
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -1352,10 +1350,13 @@ router.patch(
   AuthMiddleware.authorize('projects:update'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const orgId = String(req.params.orgId);
+      const projectId = String(req.params.projectId);
+      const memberId = String(req.params.memberId);
       const data = await projectMemberService.updateMemberRole(
-        req.params.projectId,
-        req.params.memberId,
-        req.params.orgId,
+        projectId,
+        memberId,
+        orgId,
         req.body.role,
       );
       res.json({ success: true, data });
@@ -1372,9 +1373,11 @@ router.post(
   AuthMiddleware.requireOrgFromParam,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const orgId = String(req.params.orgId);
+      const projectId = String(req.params.projectId);
       const data = await projectMemberService.leaveProject(
-        req.params.projectId,
-        req.params.orgId,
+        projectId,
+        orgId,
         (req as any).user.id,
       );
       res.json({ success: true, data });
@@ -1393,11 +1396,9 @@ router.post(
   AuthMiddleware.requireOrgFromParam,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await taskService.watchTask(
-        req.params.taskId,
-        (req as any).user.id,
-        req.params.orgId,
-      );
+      const orgId = String(req.params.orgId);
+      const taskId = String(req.params.taskId);
+      await taskService.watchTask(taskId, (req as any).user.id, orgId);
       res.json({ success: true, data: null });
     } catch (err) {
       next(err);
@@ -1411,11 +1412,9 @@ router.delete(
   AuthMiddleware.requireOrgFromParam,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await taskService.unwatchTask(
-        req.params.taskId,
-        (req as any).user.id,
-        req.params.orgId,
-      );
+      const orgId = String(req.params.orgId);
+      const taskId = String(req.params.taskId);
+      await taskService.unwatchTask(taskId, (req as any).user.id, orgId);
       res.json({ success: true, data: null });
     } catch (err) {
       next(err);
@@ -1433,10 +1432,9 @@ router.patch(
   AuthMiddleware.authorize('projects:update'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await invoiceService.voidInvoice(
-        req.params.invoiceId,
-        req.params.orgId,
-      );
+      const orgId = String(req.params.orgId);
+      const invoiceId = String(req.params.invoiceId);
+      const data = await invoiceService.voidInvoice(invoiceId, orgId);
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -1451,10 +1449,9 @@ router.post(
   AuthMiddleware.authorize('projects:update'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await invoiceService.sendInvoice(
-        req.params.invoiceId,
-        req.params.orgId,
-      );
+      const orgId = String(req.params.orgId);
+      const invoiceId = String(req.params.invoiceId);
+      const data = await invoiceService.sendInvoice(invoiceId, orgId);
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -1470,11 +1467,13 @@ router.get(
   AuthMiddleware.authorize('projects:read'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const orgId = String(req.params.orgId);
+      const projectId = String(req.params.projectId);
       const projectRepo = AppDataSource.getRepository(Project);
       const taskRepo = AppDataSource.getRepository(Task);
 
       const project = await projectRepo.findOne({
-        where: { id: req.params.projectId, organizationId: req.params.orgId },
+        where: { id: projectId, organizationId: orgId },
       });
       if (!project) {
         res.status(404).json({ success: false, message: 'Project not found' });
@@ -1482,11 +1481,7 @@ router.get(
       }
 
       const tasks = await taskRepo.find({
-        where: {
-          projectId: req.params.projectId,
-          organizationId: req.params.orgId,
-          isArchived: false,
-        },
+        where: { projectId, organizationId: orgId, isArchived: false },
       });
 
       const doneTasks = tasks.filter((t) => t.status === TaskStatus.DONE);
@@ -1507,11 +1502,8 @@ router.get(
       const nowMs = Date.now();
       const hoursSinceUpdate = (nowMs - lastMs) / 3600000;
 
-      const healthOverride = (project as any).healthOverride as
-        | string
-        | undefined;
       const pulse =
-        healthOverride ||
+        project.healthOverride ||
         (overdueCount > 3
           ? 'AT_RISK'
           : hoursSinceUpdate > 72
@@ -1542,6 +1534,8 @@ router.get(
   AuthMiddleware.authorize('projects:read'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const orgId = String(req.params.orgId);
+      const projectId = String(req.params.projectId);
       const rows = await AppDataSource.query(
         `SELECT ar.*, a.name AS automation_name, a.trigger_type, a.action_type AS automation_action_type
          FROM automation_runs ar
@@ -1550,7 +1544,7 @@ router.get(
            AND a.project_id = $2
          ORDER BY ar.created_at DESC
          LIMIT 50`,
-        [req.params.orgId, req.params.projectId],
+        [orgId, projectId],
       );
       res.json({ success: true, data: rows });
     } catch (err) {
@@ -1567,11 +1561,13 @@ router.get(
   AuthMiddleware.authorize('projects:read'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const orgId = String(req.params.orgId);
+      const projectId = String(req.params.projectId);
       const sprintRepo = AppDataSource.getRepository(Sprint);
       const sprints = await sprintRepo.find({
         where: {
-          projectId: req.params.projectId,
-          organizationId: req.params.orgId,
+          projectId,
+          organizationId: orgId,
           status: SprintStatus.COMPLETED,
         },
         order: { endDate: 'ASC' },

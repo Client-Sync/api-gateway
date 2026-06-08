@@ -16,38 +16,38 @@ export enum MilestoneStatus {
 @Entity('milestones')
 export class Milestone {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column()
-  organizationId: string;
+  organizationId!: string;
 
   @Column()
-  projectId: string;
+  projectId!: string;
 
   @Column()
-  name: string;
+  name!: string;
 
   @Column({ type: 'text', nullable: true })
-  description: string | null;
+  description!: string | null;
 
   @Column({ type: 'timestamptz', nullable: true })
-  dueDate: Date | null;
+  dueDate!: Date | null;
 
   @Column({ type: 'varchar', default: 'PENDING' })
-  status: string;
+  status!: string;
 
   @Column({ type: 'int', default: 0 })
-  completionPercentage: number;
+  completionPercentage!: number;
 
   @Column({ type: 'simple-array', nullable: true })
-  linkedTaskIds: string[];
+  linkedTaskIds!: string[];
 
   @Column({ nullable: true })
-  createdBy: string;
+  createdBy!: string;
 
   @CreateDateColumn()
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn()
-  updatedAt: Date;
+  updatedAt!: Date;
 }

@@ -78,7 +78,7 @@ export class Project extends BaseEntity {
   category?: string;
 
   @Column({ type: 'varchar', nullable: true })
-  healthOverride: string | null;
+  healthOverride!: string | null;
 
   @Column({ name: 'project_key', type: 'varchar', length: 10, nullable: true })
   projectKey?: string;

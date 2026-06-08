@@ -217,8 +217,7 @@ export class AutomationEngineService {
               );
             } catch (logErr) {
               Logger.warn(
-                `[AutomationEngine] Failed to write run log for automation "${auto.id}"`,
-                logErr,
+                `[AutomationEngine] Failed to write run log for automation "${auto.id}": ${String(logErr)}`,
               );
             }
           }
@@ -381,8 +380,7 @@ export class AutomationEngineService {
             );
           } catch (logErr) {
             Logger.warn(
-              `[AutomationEngine] runCreatedAutomations: failed to write run log for automation "${auto.id}"`,
-              logErr,
+              `[AutomationEngine] runCreatedAutomations: failed to write run log for automation "${auto.id}": ${String(logErr)}`,
             );
           }
         } catch (err) {

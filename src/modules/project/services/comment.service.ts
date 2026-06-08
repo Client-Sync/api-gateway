@@ -23,14 +23,14 @@ export class CommentService extends BaseService {
   ) {
     const visibilityWhere = this.buildVisibilityWhere(visibilityFilter);
     const comments = await this.repo.find({
-      where: visibilityWhere
+      where: (visibilityWhere
         ? [
             { projectId, organizationId, ...visibilityWhere[0] },
             ...(visibilityWhere.length > 1
               ? [{ projectId, organizationId, ...visibilityWhere[1] }]
               : []),
           ]
-        : { projectId, organizationId },
+        : { projectId, organizationId }) as any,
       relations: {
         user: true,
         replyTo: {
@@ -61,14 +61,14 @@ export class CommentService extends BaseService {
   ) {
     const visibilityWhere = this.buildVisibilityWhere(visibilityFilter);
     const comments = await this.repo.find({
-      where: visibilityWhere
+      where: (visibilityWhere
         ? [
             { taskId, organizationId, ...visibilityWhere[0] },
             ...(visibilityWhere.length > 1
               ? [{ taskId, organizationId, ...visibilityWhere[1] }]
               : []),
           ]
-        : { taskId, organizationId },
+        : { taskId, organizationId }) as any,
       relations: {
         user: true,
         replyTo: {
