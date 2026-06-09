@@ -10,7 +10,7 @@ export class TaskHistoryService extends BaseService {
       return this.repo.find({
         where: { taskId, organizationId },
         relations: {
-          user: true
+          user: true,
         } as any,
         order: { createdAt: 'DESC' },
       });

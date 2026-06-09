@@ -70,7 +70,10 @@ export class TimeEntryController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.delete(req.params.id as string, req.organizationId as string);
+      await this.service.delete(
+        req.params.id as string,
+        req.organizationId as string,
+      );
       return this.sendResponse(res, null, 'Time entry deleted successfully');
     } catch (err) {
       return next(err);

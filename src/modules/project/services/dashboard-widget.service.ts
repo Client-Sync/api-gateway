@@ -1,12 +1,18 @@
 import { AppDataSource } from '../../../config/data-source.js';
-import { DashboardWidget, WidgetType } from '../entities/dashboard-widget.entity.js';
+import {
+  DashboardWidget,
+  WidgetType,
+} from '../entities/dashboard-widget.entity.js';
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { BaseService } from '../../../common/base/base.service.js';
 
 export class DashboardWidgetService extends BaseService {
   private repo = AppDataSource.getRepository(DashboardWidget);
 
-  async listByUserAndOrg(userId: string, organizationId: string): Promise<DashboardWidget[]> {
+  async listByUserAndOrg(
+    userId: string,
+    organizationId: string,
+  ): Promise<DashboardWidget[]> {
     return this.repo.find({
       where: { userId, organizationId },
       order: { sortOrder: 'ASC' },
@@ -54,7 +60,9 @@ export class DashboardWidgetService extends BaseService {
     }>,
   ): Promise<DashboardWidget> {
     return this.safeExecute(async () => {
-      const widget = await this.repo.findOne({ where: { id, userId, organizationId } });
+      const widget = await this.repo.findOne({
+        where: { id, userId, organizationId },
+      });
       if (!widget) throw new AppError('Widget not found', 404);
 
       Object.assign(widget, data);
@@ -62,9 +70,15 @@ export class DashboardWidgetService extends BaseService {
     }, 'DashboardWidgetService.update');
   }
 
-  async delete(id: string, userId: string, organizationId: string): Promise<void> {
+  async delete(
+    id: string,
+    userId: string,
+    organizationId: string,
+  ): Promise<void> {
     return this.safeExecute(async () => {
-      const widget = await this.repo.findOne({ where: { id, userId, organizationId } });
+      const widget = await this.repo.findOne({
+        where: { id, userId, organizationId },
+      });
       if (!widget) throw new AppError('Widget not found', 404);
 
       await this.repo.remove(widget);
@@ -74,7 +88,14 @@ export class DashboardWidgetService extends BaseService {
   async updateLayout(
     userId: string,
     organizationId: string,
-    layouts: Array<{ id: string; gridX: number; gridY: number; gridW: number; gridH: number; sortOrder?: number }>,
+    layouts: Array<{
+      id: string;
+      gridX: number;
+      gridY: number;
+      gridW: number;
+      gridH: number;
+      sortOrder?: number;
+    }>,
   ): Promise<void> {
     return this.safeExecute(async () => {
       for (const layout of layouts) {

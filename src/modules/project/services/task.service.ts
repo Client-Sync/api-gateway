@@ -1,5 +1,57 @@
 import { AppDataSource } from '../../../config/data-source.js';
 import { Task, TaskStatus } from '../entities/task.entity.js';
+
+export interface TaskFilters {
+  page?: string;
+  limit?: string;
+  status?: string;
+  priority?: string;
+  assigneeId?: string;
+  sprintId?: string;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: string;
+  labelId?: string;
+  isArchived?: boolean | string;
+  groupBy?: string;
+  parentTaskId?: string;
+  includeSubtasks?: boolean | string;
+  taskType?: string | string[];
+  dueDateFrom?: string;
+  dueDateTo?: string;
+  watcherId?: string;
+}
+
+export interface CreateTaskInput {
+  name: string;
+  description?: string;
+  priority?: string;
+  status?: string;
+  assigneeId?: string | null;
+  assigneeIds?: string[];
+  dueDate?: string;
+  startDate?: string;
+  estimatedHours?: number;
+  isChangeRequest?: boolean;
+  price?: number;
+  parentTaskId?: string | null;
+  taskType?: string;
+  storyPoints?: number;
+  sprintId?: string | null;
+  labels?: string[];
+  projectId: string;
+  organizationId: string;
+  createdBy?: string;
+  teamId?: string;
+  sortOrder?: number;
+  taskNumber?: number;
+  taskKey?: string;
+  approvedBy?: string | null;
+}
+
+export type UpdateTaskInput = Partial<
+  Omit<CreateTaskInput, 'projectId' | 'organizationId' | 'createdBy' | 'teamId'>
+>;
 import { AppError } from '../../../common/exceptions/app-error.js';
 import { In, IsNull } from 'typeorm';
 import { BaseService } from '../../../common/base/base.service.js';
@@ -29,10 +81,10 @@ export class TaskService extends BaseService {
   async listByProject(
     projectId: string,
     organizationId: string,
-    filters: any = {},
+    filters: TaskFilters = {},
   ) {
-    const page = parseInt(filters.page, 10) || 0;
-    const limit = Math.min(parseInt(filters.limit, 10) || 50, 200);
+    const page = parseInt(filters.page ?? '0', 10) || 0;
+    const limit = Math.min(parseInt(filters.limit ?? '50', 10) || 50, 200);
 
     const qb = this.repo
       .createQueryBuilder('task')
@@ -139,9 +191,10 @@ export class TaskService extends BaseService {
       'sortOrder',
       'taskKey',
     ];
-    const sortBy = allowedSortFields.includes(filters.sortBy)
-      ? filters.sortBy
-      : 'sortOrder';
+    const sortBy =
+      filters.sortBy && allowedSortFields.includes(filters.sortBy)
+        ? filters.sortBy
+        : 'sortOrder';
     const sortOrder = filters.sortOrder === 'DESC' ? 'DESC' : 'ASC';
 
     qb.orderBy(`task.${sortBy}`, sortOrder);
@@ -289,7 +342,7 @@ export class TaskService extends BaseService {
     }));
   }
 
-  async createTask(data: any) {
+  async createTask(data: CreateTaskInput & Record<string, unknown>) {
     return this.safeExecute(async () => {
       if (data.teamId) {
         const { Team } =
@@ -299,9 +352,11 @@ export class TaskService extends BaseService {
           relations: { members: { user: true } } as any,
         });
         if (team?.members?.length) {
-          const teamUserIds = team.members
-            .map((m: any) => m.userId ?? m.user?.id)
-            .filter(Boolean);
+          const teamUserIds = (
+            team.members as Array<{ userId?: string; user?: { id: string } }>
+          )
+            .map((m) => m.userId ?? m.user?.id)
+            .filter((id): id is string => !!id);
           data.assigneeIds = Array.from(
             new Set([...(data.assigneeIds ?? []), ...teamUserIds]),
           );
@@ -424,7 +479,7 @@ export class TaskService extends BaseService {
         data.sortOrder = sortOrder;
       }
 
-      const task = this.repo.create(data);
+      const task = this.repo.create(data as any) as unknown as Task;
       const saved = await this.repo.save(task);
 
       try {
@@ -503,7 +558,7 @@ export class TaskService extends BaseService {
   async updateTask(
     id: string,
     organizationId: string,
-    data: any,
+    data: UpdateTaskInput & Record<string, unknown>,
     userId?: string,
   ) {
     return this.safeExecute(async () => {
@@ -617,7 +672,7 @@ export class TaskService extends BaseService {
           if (newVal instanceof Date) {
             newCompare = newVal.toISOString();
           } else if (newVal && (field === 'dueDate' || field === 'startDate')) {
-            newCompare = new Date(newVal).toISOString();
+            newCompare = new Date(newVal as string | number).toISOString();
           }
 
           if (oldCompare !== newCompare) {
@@ -671,7 +726,7 @@ export class TaskService extends BaseService {
         );
       }
 
-      await this.repo.update({ id, organizationId }, data);
+      await this.repo.update({ id, organizationId }, data as any);
       const updated = await this.repo.findOne({
         where: { id, organizationId },
         relations: {
@@ -923,7 +978,11 @@ export class TaskService extends BaseService {
       })) as any[];
 
       const taskIds = tasks.map((t) => t.id);
-      let values: any[] = [];
+      let values: Array<{
+        taskId: string;
+        customFieldId: string;
+        value: string;
+      }> = [];
       if (taskIds.length > 0) {
         values = (await customFieldValueRepo.find({
           where: {

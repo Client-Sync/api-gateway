@@ -48,8 +48,8 @@ export class TeamService extends BaseService {
         where: { organizationId },
         relations: {
           members: {
-            user: true
-          }
+            user: true,
+          },
         } as any,
         order: { name: 'ASC' },
       });
@@ -61,8 +61,8 @@ export class TeamService extends BaseService {
         where: { id: teamId },
         relations: {
           members: {
-            user: true
-          }
+            user: true,
+          },
         } as any,
       });
       if (!team) throw new AppError('Team not found', 404);

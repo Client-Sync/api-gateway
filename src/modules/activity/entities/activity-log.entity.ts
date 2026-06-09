@@ -32,7 +32,7 @@ export class ActivityLog extends BaseEntity {
   resourceId?: string;
 
   @Column({ type: 'jsonb', nullable: true })
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 
   @Column({ name: 'ip_address', type: 'varchar', length: 45, nullable: true })
   ipAddress?: string;
@@ -41,10 +41,10 @@ export class ActivityLog extends BaseEntity {
   userAgent?: string;
 
   @Column({ name: 'before_state', type: 'jsonb', nullable: true })
-  beforeState?: any;
+  beforeState?: Record<string, unknown>;
 
   @Column({ name: 'after_state', type: 'jsonb', nullable: true })
-  afterState?: any;
+  afterState?: Record<string, unknown>;
 
   @Column({ type: 'varchar', length: 20, default: 'SUCCESS' })
   status!: 'SUCCESS' | 'FAILURE' | 'WARNING';

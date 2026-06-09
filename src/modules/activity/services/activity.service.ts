@@ -11,17 +11,18 @@ export interface LogParams {
   action: string;
   resourceType: string;
   resourceId?: string;
-  metadata?: any;
+  metadata?: Record<string, unknown>;
   ipAddress?: string;
   userAgent?: string;
-  beforeState?: any;
-  afterState?: any;
+  beforeState?: unknown;
+  afterState?: unknown;
   status?: 'SUCCESS' | 'FAILURE' | 'WARNING';
 }
 
-function maskSensitiveData(obj: any): any {
-  if (!obj) return obj;
-  if (typeof obj !== 'object') return obj;
+function maskSensitiveData(
+  obj: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!obj || typeof obj !== 'object') return obj as Record<string, unknown>;
 
   const sensitiveKeys = [
     'password',
@@ -36,7 +37,15 @@ function maskSensitiveData(obj: any): any {
     'stripe',
   ];
 
-  const newObj: any = Array.isArray(obj) ? [] : {};
+  if (Array.isArray(obj)) {
+    return (obj as unknown[]).map((item) =>
+      typeof item === 'object' && item !== null
+        ? maskSensitiveData(item as Record<string, unknown>)
+        : item,
+    ) as unknown as Record<string, unknown>;
+  }
+
+  const newObj: Record<string, unknown> = {};
 
   for (const k in obj) {
     if (Object.prototype.hasOwnProperty.call(obj, k)) {
@@ -44,7 +53,7 @@ function maskSensitiveData(obj: any): any {
       if (sensitiveKeys.some((sk) => lowerKey.includes(sk))) {
         newObj[k] = '[MASKED]';
       } else if (typeof obj[k] === 'object' && obj[k] !== null) {
-        newObj[k] = maskSensitiveData(obj[k]);
+        newObj[k] = maskSensitiveData(obj[k] as Record<string, unknown>);
       } else {
         newObj[k] = obj[k];
       }
@@ -63,10 +72,10 @@ export class ActivityService extends BaseService {
           ? maskSensitiveData(params.metadata)
           : undefined;
         const maskedBefore = params.beforeState
-          ? maskSensitiveData(params.beforeState)
+          ? maskSensitiveData(params.beforeState as Record<string, unknown>)
           : undefined;
         const maskedAfter = params.afterState
-          ? maskSensitiveData(params.afterState)
+          ? maskSensitiveData(params.afterState as Record<string, unknown>)
           : undefined;
 
         let saved: ActivityLog;
@@ -114,7 +123,7 @@ export class ActivityService extends BaseService {
             afterState: maskedAfter,
             status: params.status || 'SUCCESS',
             logHash,
-          });
+          } as any);
 
           saved = await em.save(entry);
         });

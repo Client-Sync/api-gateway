@@ -37,7 +37,12 @@ declare global {
         };
       };
 
-      projectMember?: any;
+      projectMember?: {
+        id: string;
+        userId: string;
+        projectId: string;
+        role: string;
+      };
     }
   }
 }

@@ -12,7 +12,7 @@ export class ProjectMemberController extends BaseController {
     try {
       const result = await this.service.getMembers(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(
         res,
@@ -30,7 +30,7 @@ export class ProjectMemberController extends BaseController {
       if (!userId) return next(new Error('userId is required'));
       const result = await this.service.addMember(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
         userId,
         role as ProjectRole,
       );
@@ -44,7 +44,7 @@ export class ProjectMemberController extends BaseController {
     try {
       await this.service.removeMember(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
         req.params.userId as string,
       );
       return this.sendResponse(res, null, 'Member removed from project');
@@ -57,7 +57,7 @@ export class ProjectMemberController extends BaseController {
     try {
       await this.service.leaveProject(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
         req.user!.id,
       );
       return this.sendResponse(res, null, 'Left project successfully');
@@ -70,7 +70,7 @@ export class ProjectMemberController extends BaseController {
     try {
       const result = await this.service.toggleStar(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
         req.user!.id,
       );
       return this.sendResponse(

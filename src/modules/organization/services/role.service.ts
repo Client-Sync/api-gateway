@@ -51,7 +51,7 @@ export class RoleService {
       permissions: string[];
       isSystem?: boolean;
     },
-    manager?: any,
+    manager?: import('typeorm').EntityManager,
   ) {
     const exec = manager || AppDataSource.manager;
 
@@ -148,7 +148,10 @@ export class RoleService {
     });
   }
 
-  async seedDefaultRoles(orgId: string, manager?: any) {
+  async seedDefaultRoles(
+    orgId: string,
+    manager?: import('typeorm').EntityManager,
+  ) {
     const defaults = [
       { name: 'Owner', permissions: ['*:*'] },
       {

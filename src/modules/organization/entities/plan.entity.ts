@@ -27,7 +27,6 @@ export class Plan extends BaseEntity {
   @Column({ name: 'included_storage_mb', type: 'int', default: 1024 })
   includedStorageMb!: number;
 
-
   @Column({ name: 'overage_seat_price_cents', type: 'int', default: 0 })
   overageSeatPriceCents!: number;
 
@@ -41,7 +40,6 @@ export class Plan extends BaseEntity {
     default: StoragePolicy.BLOCK,
   })
   storagePolicy!: StoragePolicy;
-
 
   @Column({ name: 'grace_period_days', type: 'int', default: 7 })
   gracePeriodDays!: number;

@@ -189,7 +189,7 @@ export class AutomationService extends BaseService {
         await AppDataSource.transaction(async (em) => {
           const actionConfig = auto.actionConfig || {};
           const actionType = auto.actionType;
-          const changes: Record<string, { from: any; to: any }> = {};
+          const changes: Record<string, { from: unknown; to: unknown }> = {};
           let runStatus = AutomationRunStatus.SUCCESS;
           let runError: string | undefined;
 
@@ -296,9 +296,9 @@ export class AutomationService extends BaseService {
                 },
               );
             }
-          } catch (err: any) {
+          } catch (err: unknown) {
             runStatus = AutomationRunStatus.FAILED;
-            runError = err?.message || 'Unknown error';
+            runError = err instanceof Error ? err.message : 'Unknown error';
           }
 
           await em.save(

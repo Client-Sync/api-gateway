@@ -1,11 +1,12 @@
 import { Logger } from '../logger/logger.js';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Constructor<T = any> = new (...args: any[]) => T;
 
 export class Container {
-  private static instances = new Map<Constructor, any>();
+  private static instances = new Map<Constructor, unknown>();
   private static singletons = new Set<Constructor>();
-  private static factories = new Map<Constructor, () => any>();
+  private static factories = new Map<Constructor, () => unknown>();
 
   static register<T>(target: Constructor<T>): void {
     Logger.info(`[DI] Registered transient: ${target.name}`);

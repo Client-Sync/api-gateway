@@ -12,7 +12,7 @@ export class InvoiceController extends BaseController {
     try {
       const result = await this.service.createInvoice({
         projectId: req.params.projectId as string,
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
         taskIds: req.body.taskIds,
         customLineItems: req.body.customLineItems,
         dueDate: req.body.dueDate ? new Date(req.body.dueDate) : undefined,
@@ -28,7 +28,7 @@ export class InvoiceController extends BaseController {
     try {
       const result = await this.service.listByProject(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Invoices fetched');
     } catch (err) {
@@ -52,7 +52,7 @@ export class InvoiceController extends BaseController {
     try {
       const result = await this.service.getById(
         req.params.invoiceId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Invoice fetched');
     } catch (err) {
@@ -64,7 +64,7 @@ export class InvoiceController extends BaseController {
     try {
       const result = await this.service.updateStatus(
         req.params.invoiceId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
         req.body.status as InvoiceStatus,
       );
       return this.sendResponse(res, result, 'Invoice status updated');
@@ -77,7 +77,8 @@ export class InvoiceController extends BaseController {
     try {
       const invoiceId = req.params.invoiceId as string;
       const organizationId = req.organizationId as string;
-      const { InvoicePdfService } = await import('../services/invoice-pdf.service.js');
+      const { InvoicePdfService } =
+        await import('../services/invoice-pdf.service.js');
       const pdfService = new InvoicePdfService();
       const html = await pdfService.generateHtml(invoiceId, organizationId);
       res.setHeader('Content-Type', 'text/html');
@@ -91,11 +92,15 @@ export class InvoiceController extends BaseController {
     try {
       const invoiceId = req.params.invoiceId as string;
       const organizationId = req.organizationId as string;
-      const { InvoicePdfService } = await import('../services/invoice-pdf.service.js');
+      const { InvoicePdfService } =
+        await import('../services/invoice-pdf.service.js');
       const pdfService = new InvoicePdfService();
       const html = await pdfService.generateHtml(invoiceId, organizationId);
       res.setHeader('Content-Type', 'text/html');
-      res.setHeader('Content-Disposition', `attachment; filename=invoice-${invoiceId}.html`);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename=invoice-${invoiceId}.html`,
+      );
       return res.send(html);
     } catch (err) {
       return next(err);

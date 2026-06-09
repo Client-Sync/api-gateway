@@ -12,7 +12,11 @@ export class GanttController extends BaseController {
       const projectId = req.params.projectId as string;
       const organizationId = req.organizationId as string;
       const result = await this.service.getGanttData(projectId, organizationId);
-      return this.sendResponse(res, result, 'Gantt data retrieved successfully');
+      return this.sendResponse(
+        res,
+        result,
+        'Gantt data retrieved successfully',
+      );
     } catch (err) {
       return next(err);
     }
@@ -23,7 +27,10 @@ export class GanttController extends BaseController {
       const taskId = req.params.taskId as string;
       const organizationId = req.organizationId as string;
       const { startDate, dueDate } = req.body;
-      await this.service.updateTaskDates(taskId, organizationId, { startDate, dueDate });
+      await this.service.updateTaskDates(taskId, organizationId, {
+        startDate,
+        dueDate,
+      });
       return this.sendResponse(res, null, 'Task dates updated successfully');
     } catch (err) {
       return next(err);
@@ -34,8 +41,15 @@ export class GanttController extends BaseController {
     try {
       const projectId = req.params.projectId as string;
       const organizationId = req.organizationId as string;
-      const result = await this.service.getCriticalPath(projectId, organizationId);
-      return this.sendResponse(res, result, 'Critical path calculated successfully');
+      const result = await this.service.getCriticalPath(
+        projectId,
+        organizationId,
+      );
+      return this.sendResponse(
+        res,
+        result,
+        'Critical path calculated successfully',
+      );
     } catch (err) {
       return next(err);
     }

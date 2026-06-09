@@ -4,6 +4,7 @@ import {
   FORMATTED_RESPONSE,
 } from '../../../common/base/base.controller.js';
 import { ActivityService } from '../services/activity.service.js';
+import { ActivityLog } from '../entities/activity-log.entity.js';
 
 export class ActivityController extends BaseController {
   constructor(private readonly service = new ActivityService()) {
@@ -189,8 +190,14 @@ export class ActivityController extends BaseController {
       ];
       const csvRows = [
         headers.join(','),
-        ...logs.map((log: any) =>
-          headers.map((h) => JSON.stringify(log[h] ?? '')).join(','),
+        ...logs.map((log: ActivityLog) =>
+          headers
+            .map((h) =>
+              JSON.stringify(
+                (log as unknown as Record<string, unknown>)[h] ?? '',
+              ),
+            )
+            .join(','),
         ),
       ];
 

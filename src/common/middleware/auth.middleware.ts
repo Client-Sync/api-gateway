@@ -19,10 +19,18 @@ interface JwtPayload {
 const CACHE_TTL_SECONDS = 10;
 const CACHE_PREFIX = 'membership:';
 
+interface CachedMembership {
+  id: string;
+  organizationId: string;
+  userId: string;
+  roles: string[];
+  permissions: string[];
+}
+
 async function getCachedMembership(
   userId: string,
   orgId: string,
-): Promise<any | null> {
+): Promise<CachedMembership | null> {
   try {
     const raw = await redis.get(`${CACHE_PREFIX}${userId}:${orgId}`);
     return raw ? JSON.parse(raw) : null;
@@ -34,7 +42,7 @@ async function getCachedMembership(
 async function setCachedMembership(
   userId: string,
   orgId: string,
-  membership: any,
+  membership: CachedMembership,
 ): Promise<void> {
   try {
     await redis.set(

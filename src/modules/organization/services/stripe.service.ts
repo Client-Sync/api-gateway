@@ -298,8 +298,9 @@ export class StripeService extends BaseService {
             stripe_connect_status: 'PENDING',
           },
         );
-      } catch (err: any) {
-        if (err?.message?.includes('signed up for Connect')) {
+      } catch (err: unknown) {
+        const errMessage = err instanceof Error ? err.message : String(err);
+        if (errMessage.includes('signed up for Connect')) {
           throw new AppError(
             'Stripe Connect is not enabled on your Stripe account. Please sign up for Connect at https://dashboard.stripe.com/connect in your Stripe Dashboard to enable this feature.',
             400,
@@ -320,13 +321,23 @@ export class StripeService extends BaseService {
   }
 
   async createClientInvoiceCheckout(invoiceId: string, slug: string) {
-    const invoice: any = await AppDataSource.getRepository('invoices').findOne({
+    type InvoiceRecord = {
+      id: string;
+      amount: number;
+      invoiceNumber: string;
+      projectId: string;
+      organizationId: string;
+      stripeCheckoutSessionId?: string;
+      organization: { stripeAccountId: string };
+      project: { name: string };
+    };
+    const invoice = (await AppDataSource.getRepository('invoices').findOne({
       where: { id: invoiceId, organization: { slug } },
       relations: {
         organization: true,
         project: true,
       } as any,
-    });
+    })) as unknown as InvoiceRecord | null;
 
     if (!invoice) throw new AppError('Invoice not found', 404);
     if (!invoice.organization.stripeAccountId) {
@@ -435,15 +446,22 @@ export class StripeService extends BaseService {
         amountDue: upcoming.amount_due / 100,
         currency: upcoming.currency,
         periodEnd: new Date(upcoming.period_end * 1000).toISOString(),
-        lines: upcoming.lines.data.map((l: any) => ({
-          description: l.description,
-          amount: (l.amount ?? 0) / 100,
-          quantity: l.quantity,
-        })),
+        lines: upcoming.lines.data.map(
+          (l: {
+            description: string;
+            amount: number | null;
+            quantity: number;
+          }) => ({
+            description: l.description,
+            amount: (l.amount ?? 0) / 100,
+            quantity: l.quantity,
+          }),
+        ),
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       this.logger.debug(
-        `No upcoming invoice for org ${organizationId}: ${err.message}`,
+        `No upcoming invoice for org ${organizationId}: ${message}`,
       );
       return null;
     }
@@ -522,7 +540,7 @@ export class StripeService extends BaseService {
     }));
   }
 
-  async handleWebhook(body: any, signature: string) {
+  async handleWebhook(body: Buffer | string, signature: string) {
     let event: Stripe.Event;
 
     try {
@@ -531,11 +549,10 @@ export class StripeService extends BaseService {
         signature,
         env.stripe.webhookSecret,
       );
-    } catch (err: any) {
-      this.logger.error(
-        `Webhook signature verification failed: ${err.message}`,
-      );
-      throw new AppError(`Webhook Error: ${err.message}`, 400);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Webhook signature verification failed: ${message}`);
+      throw new AppError(`Webhook Error: ${message}`, 400);
     }
 
     const eventRepo = AppDataSource.getRepository(StripeEvent);

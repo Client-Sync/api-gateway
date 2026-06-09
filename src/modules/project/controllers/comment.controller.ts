@@ -19,7 +19,7 @@ export class CommentController extends BaseController {
     try {
       const result = await this.service.listByProject(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Comments retrieved successfully');
     } catch (err) {
@@ -31,7 +31,7 @@ export class CommentController extends BaseController {
     try {
       const result = await this.service.listByTask(
         req.params.taskId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Comments retrieved successfully');
     } catch (err) {
@@ -45,7 +45,7 @@ export class CommentController extends BaseController {
         ...req.body,
         projectId: req.params.projectId as string,
         taskId: req.params.taskId as string,
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
         userId: req.user!.id,
       });
 
@@ -94,7 +94,7 @@ export class CommentController extends BaseController {
       const result = await this.service.createComment({
         ...req.body,
         projectId: req.params.projectId as string,
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
         userId: req.user!.id,
       });
 
@@ -118,7 +118,7 @@ export class CommentController extends BaseController {
         req.params.commentId as string,
         req.body.content,
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Comment updated successfully');
     } catch (err) {
@@ -132,7 +132,7 @@ export class CommentController extends BaseController {
       await this.service.deleteComment(
         req.params.commentId as string,
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
         type,
       );
       return this.sendResponse(res, null, 'Comment deleted successfully');
@@ -147,7 +147,7 @@ export class CommentController extends BaseController {
         req.params.commentId as string,
         req.body.emoji,
         req.user!.id,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Reaction toggled');
     } catch (err) {
@@ -160,7 +160,7 @@ export class CommentController extends BaseController {
       const result = await this.service.togglePin(
         req.params.commentId as string,
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Comment pin status toggled');
     } catch (err) {
@@ -173,7 +173,7 @@ export class CommentController extends BaseController {
       const result = await this.service.toggleDecision(
         req.params.commentId as string,
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(res, result, 'Comment decision status toggled');
     } catch (err) {

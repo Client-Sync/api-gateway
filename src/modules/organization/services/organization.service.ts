@@ -198,7 +198,7 @@ export class OrganizationService extends BaseService {
   updateMemberRole = (
     memberId: string,
     roleId: string,
-    requestingUserMembership?: any,
+    requestingUserMembership?: { roles?: string[]; userId?: string },
   ) =>
     this.safeExecute(async () => {
       const member = await this.orgRepo.findMemberById(memberId);
@@ -227,7 +227,9 @@ export class OrganizationService extends BaseService {
 
         if (requesterRank < 100) {
           const targetRank = Math.max(
-            ...(member.roles || []).map((r: any) => getRank(r.role.name)),
+            ...(member.roles || []).map((r: { role: { name: string } }) =>
+              getRank(r.role.name),
+            ),
           );
           const newRank = getRank(newRole.name);
 
@@ -366,7 +368,7 @@ export class OrganizationService extends BaseService {
 
       if (status === 'SUSPENDED') {
         const isOwner = member.roles?.some(
-          (ur: any) => ur.role?.name === 'Owner',
+          (ur: { role?: { name?: string } }) => ur.role?.name === 'Owner',
         );
         if (isOwner) {
           const activeOwners = await memberRepo.count({

@@ -5,7 +5,7 @@ export const FORMATTED_RESPONSE = Symbol('FORMATTED_RESPONSE');
 export class BaseController {
   protected sendResponse(
     res: Response,
-    data: any,
+    data: unknown,
     message = 'Success',
     statusCode = 200,
   ) {

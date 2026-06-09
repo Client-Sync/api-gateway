@@ -81,7 +81,7 @@ export class AuthRepository {
         expiresAt: MoreThan(new Date()),
       },
       relations: {
-        user: true
+        user: true,
       } as any,
     });
   }

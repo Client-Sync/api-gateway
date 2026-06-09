@@ -12,7 +12,11 @@ export class ChecklistService extends BaseService {
     });
   }
 
-  async create(taskId: string, organizationId: string, data: any) {
+  async create(
+    taskId: string,
+    organizationId: string,
+    data: { content: string; sortOrder?: number },
+  ) {
     return this.safeExecute(async () => {
       const maxSortQuery = await this.repo
         .createQueryBuilder('item')
@@ -31,7 +35,12 @@ export class ChecklistService extends BaseService {
     }, 'ChecklistService.create');
   }
 
-  async update(id: string, taskId: string, organizationId: string, data: any) {
+  async update(
+    id: string,
+    taskId: string,
+    organizationId: string,
+    data: Partial<{ content: string; isCompleted: boolean; sortOrder: number }>,
+  ) {
     return this.safeExecute(async () => {
       const item = await this.repo.findOne({
         where: { id, taskId, organizationId },

@@ -6,7 +6,7 @@ export class ResponseInterceptor {
   static handle(req: Request, res: Response, next: NextFunction) {
     const originalJson = res.json.bind(res);
 
-    res.json = (body?: any) => {
+    res.json = (body?: Record<PropertyKey, unknown>) => {
       if (body?.[FORMATTED_RESPONSE] || body?.success === false) {
         if (body?.[FORMATTED_RESPONSE]) {
           delete body[FORMATTED_RESPONSE];

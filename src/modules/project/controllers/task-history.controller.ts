@@ -11,7 +11,7 @@ export class TaskHistoryController extends BaseController {
     try {
       const result = await this.service.listByTask(
         req.params.taskId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(
         res,

@@ -26,7 +26,14 @@ export class SavedViewService extends BaseService {
     projectId: string,
     userId: string,
     organizationId: string,
-    data: any,
+    data: {
+      name: string;
+      viewType: string;
+      filters: Record<string, unknown>;
+      isDefault?: boolean;
+      isPublic?: boolean;
+      sharedWith?: string[];
+    },
   ) {
     return this.safeExecute(async () => {
       if (data.isDefault) {
@@ -42,7 +49,7 @@ export class SavedViewService extends BaseService {
         organizationId,
         isPublic: data.isPublic ?? false,
         sharedWith: data.sharedWith ?? [],
-      });
+      } as any);
       return this.repo.save(savedView);
     }, 'SavedViewService.create');
   }
@@ -53,7 +60,7 @@ export class SavedViewService extends BaseService {
     organizationId: string,
     data: {
       name?: string;
-      filters?: any;
+      filters?: Record<string, unknown>;
       isPublic?: boolean;
       sharedWith?: string[];
     },

@@ -11,7 +11,11 @@ export class UsageBillingController extends BaseController {
     try {
       const organizationId = req.params.id as string;
       const result = await this.service.getUsageSummary(organizationId);
-      return this.sendResponse(res, result, 'Usage summary retrieved successfully');
+      return this.sendResponse(
+        res,
+        result,
+        'Usage summary retrieved successfully',
+      );
     } catch (err) {
       return next(err);
     }

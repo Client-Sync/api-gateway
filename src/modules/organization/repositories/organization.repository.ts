@@ -28,7 +28,7 @@ export class OrganizationRepository {
     const memberships = await this.memberRepo.find({
       where: { userId, deletedAt: IsNull() },
       relations: {
-        organization: true
+        organization: true,
       } as any,
     });
     return memberships.map((m) => m.organization);
@@ -64,9 +64,9 @@ export class OrganizationRepository {
         user: true,
         roles: {
           role: {
-            permissions: true
-          }
-        }
+            permissions: true,
+          },
+        },
       } as any,
     });
   }
@@ -78,9 +78,9 @@ export class OrganizationRepository {
         user: true,
         roles: {
           role: {
-            permissions: true
-          }
-        }
+            permissions: true,
+          },
+        },
       } as any,
     });
   }
@@ -92,9 +92,9 @@ export class OrganizationRepository {
         user: true,
         roles: {
           role: {
-            permissions: true
-          }
-        }
+            permissions: true,
+          },
+        },
       } as any,
       order: { createdAt: 'ASC' },
     });
@@ -114,8 +114,8 @@ export class OrganizationRepository {
       relations: {
         user: true,
         roles: {
-          role: true
-        }
+          role: true,
+        },
       } as any,
     });
   }

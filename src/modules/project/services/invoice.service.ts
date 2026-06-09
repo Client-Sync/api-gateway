@@ -32,7 +32,12 @@ export class InvoiceService extends BaseService {
       });
       if (!project) throw new AppError('Project not found', 404);
 
-      const lineItems: any[] = [];
+      const lineItems: Array<{
+        taskId?: string;
+        description: string;
+        quantity: number;
+        price: number;
+      }> = [];
       let totalAmount = 0;
 
       if (data.taskIds && data.taskIds.length > 0) {

@@ -39,7 +39,7 @@ export class AutomationRun extends BaseEntity {
   error?: string;
 
   @Column({ name: 'changes_applied', type: 'jsonb', nullable: true })
-  changesApplied?: Record<string, { from: any; to: any }>;
+  changesApplied?: Record<string, { from: unknown; to: unknown }>;
 
   @Column({ name: 'organization_id', type: 'uuid' })
   organizationId!: string;

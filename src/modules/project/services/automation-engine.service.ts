@@ -10,7 +10,7 @@ export interface AutomationContext {
   organizationId: string;
   taskId: string;
   userId?: string;
-  changes?: Record<string, { from: any; to: any }>;
+  changes?: Record<string, { from: unknown; to: unknown }>;
   task?: Task;
 }
 
@@ -50,7 +50,7 @@ export class AutomationEngineService {
         `[AutomationEngine] Running ${automations.length} automations for trigger "${triggerType}" on task ${task.id}`,
       );
 
-      const changes: Record<string, { from: any; to: any }> = {};
+      const changes: Record<string, { from: unknown; to: unknown }> = {};
       if (oldTask) {
         changes.status = { from: oldTask.status, to: task.status };
         changes.priority = { from: oldTask.priority, to: task.priority };
@@ -242,7 +242,7 @@ export class AutomationEngineService {
   }
 
   async runCreatedAutomations(
-    task: any,
+    task: Task,
     organizationId: string,
   ): Promise<void> {
     try {

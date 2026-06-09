@@ -43,7 +43,7 @@ export class Notification extends BaseEntity {
   message!: string;
 
   @Column({ type: 'jsonb', nullable: true })
-  data?: any;
+  data?: Record<string, unknown>;
 
   @Column({ name: 'is_read', type: 'boolean', default: false })
   isRead!: boolean;

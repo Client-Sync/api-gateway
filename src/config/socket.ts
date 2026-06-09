@@ -17,7 +17,9 @@ const ORG_ROOM_WARN_THRESHOLD = 200;
 const CONN_RATE_LIMIT = 20;
 const CONN_RATE_WINDOW_MS = 60_000;
 
-function extractToken(socket: any): string | null {
+function extractToken(socket: {
+  handshake: { headers?: { cookie?: string }; auth?: { token?: string } };
+}): string | null {
   const rawCookies = socket.handshake.headers?.cookie || '';
   const cookies = cookie.parse(rawCookies);
   if (cookies['cs_access']) return cookies['cs_access'];

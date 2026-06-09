@@ -63,5 +63,5 @@ export class Organization extends BaseEntity {
   currency!: string;
 
   @OneToOne('Subscription', 'organization')
-  subscription!: any;
+  subscription!: import('../entities/subscription.entity.js').Subscription;
 }

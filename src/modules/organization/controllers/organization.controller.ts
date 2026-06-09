@@ -246,12 +246,15 @@ export class OrganizationController extends BaseController {
         return next(new Error('Member not found'));
       }
 
-      const roles = membership.roles?.map((ur: any) => ur.role.name) ?? [];
+      const roles =
+        membership.roles?.map(
+          (ur: { role: { name: string } }) => ur.role.name,
+        ) ?? [];
       const permissions = Array.from(
         new Set(
           membership.roles?.flatMap(
-            (ur: any) =>
-              ur.role.permissions?.map((p: any) => p.permission) ?? [],
+            (ur: { role: { permissions?: Array<{ permission: string }> } }) =>
+              ur.role.permissions?.map((p) => p.permission) ?? [],
           ) ?? [],
         ),
       );

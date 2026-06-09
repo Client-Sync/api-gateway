@@ -39,7 +39,10 @@ export class EmailService {
     }
   }
 
-  private async renderTemplate(templateName: string, context: any) {
+  private async renderTemplate(
+    templateName: string,
+    context: Record<string, unknown>,
+  ) {
     try {
       const layoutPath = path.join(this.templatesDir, 'layout.hbs');
       const templatePath = path.join(this.templatesDir, `${templateName}.hbs`);

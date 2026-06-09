@@ -11,7 +11,11 @@ export class WorkflowStatusController extends BaseController {
     try {
       const projectId = req.params.projectId as string;
       const result = await this.service.listByProject(projectId);
-      return this.sendResponse(res, result, 'Workflow statuses retrieved successfully');
+      return this.sendResponse(
+        res,
+        result,
+        'Workflow statuses retrieved successfully',
+      );
     } catch (err) {
       return next(err);
     }
@@ -21,8 +25,17 @@ export class WorkflowStatusController extends BaseController {
     try {
       const projectId = req.params.projectId as string;
       const organizationId = req.organizationId as string;
-      const result = await this.service.create(projectId, organizationId, req.body);
-      return this.sendResponse(res, result, 'Workflow status created successfully', 201);
+      const result = await this.service.create(
+        projectId,
+        organizationId,
+        req.body,
+      );
+      return this.sendResponse(
+        res,
+        result,
+        'Workflow status created successfully',
+        201,
+      );
     } catch (err) {
       return next(err);
     }
@@ -33,7 +46,11 @@ export class WorkflowStatusController extends BaseController {
       const id = req.params.id as string;
       const organizationId = req.organizationId as string;
       const result = await this.service.update(id, organizationId, req.body);
-      return this.sendResponse(res, result, 'Workflow status updated successfully');
+      return this.sendResponse(
+        res,
+        result,
+        'Workflow status updated successfully',
+      );
     } catch (err) {
       return next(err);
     }
@@ -44,7 +61,11 @@ export class WorkflowStatusController extends BaseController {
       const id = req.params.id as string;
       const organizationId = req.organizationId as string;
       await this.service.delete(id, organizationId);
-      return this.sendResponse(res, null, 'Workflow status deleted successfully');
+      return this.sendResponse(
+        res,
+        null,
+        'Workflow status deleted successfully',
+      );
     } catch (err) {
       return next(err);
     }
@@ -55,7 +76,11 @@ export class WorkflowStatusController extends BaseController {
       const projectId = req.params.projectId as string;
       const { statusIds } = req.body;
       await this.service.reorder(projectId, statusIds);
-      return this.sendResponse(res, null, 'Workflow statuses reordered successfully');
+      return this.sendResponse(
+        res,
+        null,
+        'Workflow statuses reordered successfully',
+      );
     } catch (err) {
       return next(err);
     }

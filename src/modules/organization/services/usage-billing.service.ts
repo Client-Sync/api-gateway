@@ -30,8 +30,9 @@ export class UsageBillingService {
       const stripeSub = await this.stripe.subscriptions.retrieve(
         sub.stripeSubscriptionId,
       );
-      const meteredItem = (stripeSub as any).items?.data?.find(
-        (item: any) => item.price?.recurring?.usage_type === 'metered',
+      const meteredItem = stripeSub.items?.data?.find(
+        (item: Stripe.SubscriptionItem) =>
+          item.price?.recurring?.usage_type === 'metered',
       );
 
       if (!meteredItem) {
@@ -82,10 +83,11 @@ export class UsageBillingService {
       const stripeSub = await this.stripe.subscriptions.retrieve(
         sub.stripeSubscriptionId,
       );
-      const storageItem = (stripeSub as any).items?.data?.find(
-        (item: any) =>
+      const storageItem = stripeSub.items?.data?.find(
+        (item: Stripe.SubscriptionItem) =>
           item.price?.recurring?.usage_type === 'metered' &&
-          item.price?.metadata?.type === 'storage_overage',
+          (item.price?.metadata as Record<string, string> | undefined)?.type ===
+            'storage_overage',
       );
 
       if (!storageItem) {

@@ -120,10 +120,13 @@ export class AnalyticsService extends BaseService {
       ) as Promise<Array<{ priority: string; count: number }>>,
     ]);
 
-    const statusBreakdown = allProjects.reduce((acc: any, p) => {
-      acc[p.status] = (acc[p.status] || 0) + 1;
-      return acc;
-    }, {});
+    const statusBreakdown = allProjects.reduce(
+      (acc: Record<string, number>, p) => {
+        acc[p.status] = (acc[p.status] || 0) + 1;
+        return acc;
+      },
+      {},
+    );
 
     let userTasks = {
       upcoming: [] as Task[],

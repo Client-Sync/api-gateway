@@ -39,7 +39,11 @@ export class ProjectTemplateService extends BaseService {
 
   async create(
     organizationId: string,
-    data: { name: string; description?: string; structureData: any },
+    data: {
+      name: string;
+      description?: string;
+      structureData: Record<string, unknown>;
+    },
   ) {
     return this.safeExecute(async () => {
       const template = this.repo.create({

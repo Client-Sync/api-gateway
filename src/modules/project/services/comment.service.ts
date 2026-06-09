@@ -174,7 +174,16 @@ export class CommentService extends BaseService {
     }, 'CommentService.createPublicComment');
   }
 
-  async createComment(data: any) {
+  async createComment(data: {
+    content: string;
+    projectId: string;
+    userId?: string;
+    organizationId: string;
+    visibility?: string;
+    metadata?: Record<string, unknown>;
+    replyToId?: string;
+    mentions?: string[];
+  }) {
     return this.safeExecute(async () => {
       const originalContent = data.content;
       const sanitizedContent = sanitize(originalContent);
@@ -188,7 +197,7 @@ export class CommentService extends BaseService {
 
       data.visibility = data.visibility || CommentVisibility.PUBLIC;
 
-      const comment = this.repo.create(data);
+      const comment = this.repo.create(data as any);
       const saved = (await this.repo.save(comment)) as unknown as Comment;
 
       const fullComment = await this.repo.findOne({
@@ -213,7 +222,7 @@ export class CommentService extends BaseService {
           .to(`project:${data.projectId}`)
           .emit('message:new', fullComment);
 
-        if (mentions.length > 0) {
+        if (mentions.length > 0 && data.userId) {
           await this.handleMentions(
             mentions,
             fullComment,

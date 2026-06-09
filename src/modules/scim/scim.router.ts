@@ -182,10 +182,10 @@ router.get('/Users', async (req: Request, res: Response) => {
 
       if (emailMatch?.[1]) {
         const email = emailMatch[1];
-        members = members.filter((m: any) => m.user?.email === email);
+        members = members.filter((m) => m.user?.email === email);
       } else if (idMatch?.[1]) {
         const id = idMatch[1];
-        members = members.filter((m: any) => m.user?.id === id);
+        members = members.filter((m) => m.user?.id === id);
       }
     }
 
@@ -196,7 +196,7 @@ router.get('/Users', async (req: Request, res: Response) => {
       totalResults: total,
       startIndex,
       itemsPerPage: members.length,
-      Resources: members.map((m: any) => toScimUser(m.user, m, orgId)),
+      Resources: members.map((m) => toScimUser(m.user, m, orgId)),
     });
   } catch (err) {
     Logger.error('[SCIM] GET /Users error', err);
@@ -319,7 +319,7 @@ router.put('/Users/:id', async (req: Request, res: Response) => {
     });
     if (!member) return scimError(res, 404, 'User not found', 'noTarget');
 
-    const user: any = (member as any).user;
+    const user: User = member.user;
     const { name, active, userName } = req.body;
 
     if (name?.formatted) user.name = name.formatted;
@@ -353,8 +353,8 @@ router.patch('/Users/:id', async (req: Request, res: Response) => {
     });
     if (!member) return scimError(res, 404, 'User not found', 'noTarget');
 
-    const user: any = (member as any).user;
-    const operations: Array<{ op: string; path?: string; value: any }> =
+    const user: User = member.user;
+    const operations: Array<{ op: string; path?: string; value: unknown }> =
       req.body.Operations ?? [];
 
     for (const op of operations) {
@@ -366,15 +366,16 @@ router.patch('/Users/:id', async (req: Request, res: Response) => {
         if (path === 'active') {
           member.status = value ? MemberStatus.ACTIVE : MemberStatus.SUSPENDED;
         } else if (path === 'name.formatted' || path === 'displayname') {
-          user.name = value;
+          if (typeof value === 'string') user.name = value;
         }
-        if (!path && typeof value === 'object') {
-          if (value.active !== undefined) {
-            member.status = value.active
+        if (!path && typeof value === 'object' && value !== null) {
+          const val = value as Record<string, unknown>;
+          if (val.active !== undefined) {
+            member.status = val.active
               ? MemberStatus.ACTIVE
               : MemberStatus.SUSPENDED;
           }
-          if (value.displayName) user.name = value.displayName;
+          if (typeof val.displayName === 'string') user.name = val.displayName;
         }
       }
     }

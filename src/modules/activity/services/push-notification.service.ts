@@ -5,7 +5,7 @@ import { PushSubscription } from '../entities/push-subscription.entity.js';
 
 export class PushNotificationService {
   private repo = AppDataSource.getRepository(PushSubscription);
-  private webPush: any = null;
+  private webPush: typeof import('web-push') | null = null;
   private ready = false;
 
   constructor() {
@@ -89,19 +89,21 @@ export class PushNotificationService {
     await Promise.allSettled(
       subscriptions.map(async (sub) => {
         try {
-          await this.webPush.sendNotification(
+          await this.webPush!.sendNotification(
             {
               endpoint: sub.endpoint,
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
             payloadJson,
           );
-        } catch (err: any) {
-          if (err?.statusCode === 410 || err?.statusCode === 404) {
+        } catch (err: unknown) {
+          const statusCode = (err as { statusCode?: number })?.statusCode;
+          if (statusCode === 410 || statusCode === 404) {
             toRemove.push(sub.endpoint);
           } else {
+            const errMessage = err instanceof Error ? err.message : String(err);
             Logger.warn(
-              `[Push] Failed to send to ${sub.endpoint}: ${err?.message}`,
+              `[Push] Failed to send to ${sub.endpoint}: ${errMessage}`,
             );
           }
         }

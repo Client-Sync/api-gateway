@@ -10,7 +10,7 @@ export class RoleController {
 
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const roles = await this.roleService.list((req.organizationId as string));
+      const roles = await this.roleService.list(req.organizationId as string);
       res.status(200).json({ success: true, data: roles });
     } catch (err) {
       next(err);
@@ -19,7 +19,10 @@ export class RoleController {
 
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const role = await this.roleService.create((req.organizationId as string), req.body);
+      const role = await this.roleService.create(
+        req.organizationId as string,
+        req.body,
+      );
 
       const clientIp =
         (req.headers['x-forwarded-for'] as string) ||
@@ -28,7 +31,7 @@ export class RoleController {
       const userAgent = req.headers['user-agent'];
 
       await this.activityService.log({
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
         userId: req.user?.id,
         action: 'ROLE_CREATED',
         resourceType: 'ROLE',
@@ -49,14 +52,17 @@ export class RoleController {
     try {
       const roleRepo = AppDataSource.getRepository(Role);
       const beforeState = await roleRepo.findOne({
-        where: { id: req.params.roleId as string, organizationId: (req.organizationId as string) },
+        where: {
+          id: req.params.roleId as string,
+          organizationId: req.organizationId as string,
+        },
         relations: {
-          permissions: true
+          permissions: true,
         } as any,
       });
 
       const role = await this.roleService.update(
-        (req.organizationId as string),
+        req.organizationId as string,
         req.params.roleId as string,
         req.body,
       );
@@ -68,7 +74,7 @@ export class RoleController {
       const userAgent = req.headers['user-agent'];
 
       await this.activityService.log({
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
         userId: req.user?.id,
         action: 'ROLE_UPDATED',
         resourceType: 'ROLE',
@@ -90,14 +96,17 @@ export class RoleController {
     try {
       const roleRepo = AppDataSource.getRepository(Role);
       const beforeState = await roleRepo.findOne({
-        where: { id: req.params.roleId as string, organizationId: (req.organizationId as string) },
+        where: {
+          id: req.params.roleId as string,
+          organizationId: req.organizationId as string,
+        },
         relations: {
-          permissions: true
+          permissions: true,
         } as any,
       });
 
       await this.roleService.delete(
-        (req.organizationId as string),
+        req.organizationId as string,
         req.params.roleId as string,
         req.body.fallbackRoleId,
       );
@@ -109,7 +118,7 @@ export class RoleController {
       const userAgent = req.headers['user-agent'];
 
       await this.activityService.log({
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
         userId: req.user?.id,
         action: 'ROLE_DELETED',
         resourceType: 'ROLE',

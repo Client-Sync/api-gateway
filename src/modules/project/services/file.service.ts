@@ -15,7 +15,11 @@ export class FileService extends BaseService {
     organizationId: string,
     taskId?: string,
   ) {
-    const where: any = { projectId, organizationId };
+    const where: {
+      projectId: string;
+      organizationId: string;
+      taskId?: string;
+    } = { projectId, organizationId };
     if (taskId) {
       where.taskId = taskId;
     }

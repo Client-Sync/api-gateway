@@ -33,13 +33,13 @@ export class ProjectImportService {
   async importFromJira(
     organizationId: string,
     userId: string,
-    jiraData: any,
+    jiraData: Record<string, unknown>,
   ): Promise<ImportResult> {
     const warnings: string[] = [];
     let projectsCreated = 0;
     let tasksCreated = 0;
 
-    const jiraProjects = jiraData.projects || [jiraData];
+    const jiraProjects = (jiraData.projects || [jiraData]) as any[];
 
     for (const jp of jiraProjects) {
       try {
@@ -98,7 +98,7 @@ export class ProjectImportService {
   async importFromTrello(
     organizationId: string,
     userId: string,
-    trelloData: any,
+    trelloData: Record<string, unknown>,
   ): Promise<ImportResult> {
     const warnings: string[] = [];
     let projectsCreated = 0;
@@ -117,11 +117,11 @@ export class ProjectImportService {
     projectsCreated++;
 
     const listMap = new Map<string, string>();
-    for (const list of trelloData.lists || []) {
+    for (const list of (trelloData.lists || []) as any[]) {
       listMap.set(list.id, list.name);
     }
 
-    for (const card of trelloData.cards || []) {
+    for (const card of (trelloData.cards || []) as any[]) {
       if (card.closed) continue;
       try {
         const listName = listMap.get(card.idList) || '';

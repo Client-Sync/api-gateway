@@ -15,7 +15,7 @@ export interface CreateNotificationParams {
   organizationId: string;
   type: NotificationType;
   message: string;
-  data?: any;
+  data?: Record<string, unknown>;
   actionUrl?: string;
   ttlSeconds?: number;
 }

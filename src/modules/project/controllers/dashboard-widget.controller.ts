@@ -11,8 +11,15 @@ export class DashboardWidgetController extends BaseController {
     try {
       const userId = req.user!.id;
       const organizationId = req.organizationId as string;
-      const result = await this.service.listByUserAndOrg(userId, organizationId);
-      return this.sendResponse(res, result, 'Dashboard widgets retrieved successfully');
+      const result = await this.service.listByUserAndOrg(
+        userId,
+        organizationId,
+      );
+      return this.sendResponse(
+        res,
+        result,
+        'Dashboard widgets retrieved successfully',
+      );
     } catch (err) {
       return next(err);
     }
@@ -22,8 +29,17 @@ export class DashboardWidgetController extends BaseController {
     try {
       const userId = req.user!.id;
       const organizationId = req.organizationId as string;
-      const result = await this.service.create(userId, organizationId, req.body);
-      return this.sendResponse(res, result, 'Dashboard widget created successfully', 201);
+      const result = await this.service.create(
+        userId,
+        organizationId,
+        req.body,
+      );
+      return this.sendResponse(
+        res,
+        result,
+        'Dashboard widget created successfully',
+        201,
+      );
     } catch (err) {
       return next(err);
     }
@@ -34,8 +50,17 @@ export class DashboardWidgetController extends BaseController {
       const id = req.params.id as string;
       const userId = req.user!.id;
       const organizationId = req.organizationId as string;
-      const result = await this.service.update(id, userId, organizationId, req.body);
-      return this.sendResponse(res, result, 'Dashboard widget updated successfully');
+      const result = await this.service.update(
+        id,
+        userId,
+        organizationId,
+        req.body,
+      );
+      return this.sendResponse(
+        res,
+        result,
+        'Dashboard widget updated successfully',
+      );
     } catch (err) {
       return next(err);
     }
@@ -47,7 +72,11 @@ export class DashboardWidgetController extends BaseController {
       const userId = req.user!.id;
       const organizationId = req.organizationId as string;
       await this.service.delete(id, userId, organizationId);
-      return this.sendResponse(res, null, 'Dashboard widget deleted successfully');
+      return this.sendResponse(
+        res,
+        null,
+        'Dashboard widget deleted successfully',
+      );
     } catch (err) {
       return next(err);
     }
@@ -59,7 +88,11 @@ export class DashboardWidgetController extends BaseController {
       const organizationId = req.organizationId as string;
       const { layouts } = req.body;
       await this.service.updateLayout(userId, organizationId, layouts);
-      return this.sendResponse(res, null, 'Dashboard widgets layout updated successfully');
+      return this.sendResponse(
+        res,
+        null,
+        'Dashboard widgets layout updated successfully',
+      );
     } catch (err) {
       return next(err);
     }

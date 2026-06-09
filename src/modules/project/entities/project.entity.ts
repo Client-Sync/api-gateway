@@ -2,6 +2,7 @@ import { Entity, Column, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
 import { Organization } from '../../organization/entities/organization.entity.js';
 import { User } from '../../user/entities/user.entity.js';
+import { ProjectMember } from './project-member.entity.js';
 
 export enum ProjectStatus {
   PLANNED = 'PLANNED',
@@ -103,6 +104,6 @@ export class Project extends BaseEntity {
   @JoinColumn({ name: 'created_by' })
   creator!: User;
 
-  @OneToMany('ProjectMember', (member: any) => member.project)
-  members!: any[];
+  @OneToMany(() => ProjectMember, (member) => member.project)
+  members!: ProjectMember[];
 }

@@ -23,7 +23,7 @@ export class AuthController extends BaseController {
     action: string,
     status: 'SUCCESS' | 'FAILURE',
     userId?: string,
-    metadata?: any,
+    metadata?: Record<string, unknown>,
   ) => {
     try {
       const activityService = new ActivityService();
@@ -94,14 +94,14 @@ export class AuthController extends BaseController {
       );
 
       return this.sendResponse(res, result, 'Registration successful', 201);
-    } catch (err: any) {
+    } catch (err: unknown) {
       await this.logAuthEvent(
         req,
         req.body.email,
         'USER_REGISTERED',
         'FAILURE',
         undefined,
-        { error: err.message },
+        { error: err instanceof Error ? err.message : String(err) },
       );
       return next(err);
     }
@@ -128,14 +128,14 @@ export class AuthController extends BaseController {
       );
 
       return this.sendResponse(res, result, 'Login successful', 200);
-    } catch (err: any) {
+    } catch (err: unknown) {
       await this.logAuthEvent(
         req,
         req.body.email,
         'USER_LOGIN_FAILED',
         'FAILURE',
         undefined,
-        { error: err.message },
+        { error: err instanceof Error ? err.message : String(err) },
       );
       return next(err);
     }

@@ -43,6 +43,6 @@ export const updateWidgetLayoutSchema = z.object({
       gridW: z.number().int().positive(),
       gridH: z.number().int().positive(),
       sortOrder: z.number().int().optional(),
-    })
+    }),
   ),
 });

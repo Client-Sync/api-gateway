@@ -96,7 +96,7 @@ export class GanttService {
     organizationId: string,
     data: { startDate?: string; dueDate?: string },
   ): Promise<void> {
-    const updateData: any = {};
+    const updateData: { startDate?: Date; dueDate?: Date } = {};
     if (data.startDate) updateData.startDate = new Date(data.startDate);
     if (data.dueDate) updateData.dueDate = new Date(data.dueDate);
 

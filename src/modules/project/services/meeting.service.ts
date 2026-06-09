@@ -339,9 +339,10 @@ export class MeetingService extends BaseService {
       try {
         const roomClient = this.getRoomClient();
         await roomClient.deleteRoom(meeting.roomName);
-      } catch (e: any) {
+      } catch (e: unknown) {
+        const eMessage = e instanceof Error ? e.message : String(e);
         this.logger.warn(
-          `LiveKit room deletion failed (room may already be empty): ${e.message}`,
+          `LiveKit room deletion failed (room may already be empty): ${eMessage}`,
         );
       }
 
@@ -518,13 +519,14 @@ export class MeetingService extends BaseService {
           egressId: info.egressId,
           fileName,
         };
-      } catch (e: any) {
+      } catch (e: unknown) {
+        const eMessage = e instanceof Error ? e.message : String(e);
         const isEgressUnavailable =
-          e.message?.toLowerCase().includes('egress service not found') ||
-          e.message?.toLowerCase().includes('no response from servers') ||
-          e.message?.toLowerCase().includes('connection refused') ||
-          e.message?.toLowerCase().includes('failed to connect') ||
-          e.message?.toLowerCase().includes('twirp error');
+          eMessage.toLowerCase().includes('egress service not found') ||
+          eMessage.toLowerCase().includes('no response from servers') ||
+          eMessage.toLowerCase().includes('connection refused') ||
+          eMessage.toLowerCase().includes('failed to connect') ||
+          eMessage.toLowerCase().includes('twirp error');
 
         if (isEgressUnavailable) {
           return {
@@ -535,7 +537,7 @@ export class MeetingService extends BaseService {
             egressId: `sim-${randomUUID()}`,
           };
         }
-        throw new AppError(`Failed to start recording: ${e.message}`, 500);
+        throw new AppError(`Failed to start recording: ${eMessage}`, 500);
       }
     }, 'MeetingService.startRecording');
   }
@@ -566,9 +568,10 @@ export class MeetingService extends BaseService {
             Number(info.endedAt ?? 0) - Number(info.startedAt ?? 0),
           );
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (!egressId.startsWith('sim-')) {
-          throw new AppError(`Failed to stop recording: ${e.message}`, 500);
+          const eMessage = e instanceof Error ? e.message : String(e);
+          throw new AppError(`Failed to stop recording: ${eMessage}`, 500);
         }
       }
 

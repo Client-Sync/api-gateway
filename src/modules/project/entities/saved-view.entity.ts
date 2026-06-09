@@ -16,7 +16,7 @@ export class SavedView extends BaseEntity {
   viewType!: 'list' | 'board' | 'calendar' | 'timeline';
 
   @Column({ type: 'jsonb' })
-  filters!: any;
+  filters!: Record<string, unknown>;
 
   @Column({ name: 'is_default', type: 'boolean', default: false })
   isDefault!: boolean;

@@ -77,11 +77,11 @@ export class AuthService extends BaseService {
 
           await this.authRepo.updateUser(user.id, { isEmailVerified: true });
           user.isEmailVerified = true;
-        } catch (error: any) {
+        } catch (error: unknown) {
           this.logger.error('Failed to accept invitation', error);
 
           throw new AppError(
-            `Invitation Error: ${error.message || 'Invalid token'}`,
+            `Invitation Error: ${error instanceof Error ? error.message : 'Invalid token'}`,
             400,
           );
         }

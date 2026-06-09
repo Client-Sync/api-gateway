@@ -31,7 +31,9 @@ export class InvitationController extends BaseController {
 
   list = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const invitations = await this.invitationService.list(req.params.id as string);
+      const invitations = await this.invitationService.list(
+        req.params.id as string,
+      );
       return this.sendResponse(res, invitations);
     } catch (err) {
       return next(err);

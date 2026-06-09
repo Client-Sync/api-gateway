@@ -316,7 +316,7 @@ export class AnalyticsService extends BaseService {
         action: string;
         resource_type: string;
         resource_id: string | null;
-        metadata: any;
+        metadata: Record<string, unknown>;
         created_at: Date;
       }> = await AppDataSource.query(
         `

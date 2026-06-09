@@ -11,7 +11,7 @@ export class DependencyController extends BaseController {
     try {
       const result = await this.service.listByTask(
         req.params.taskId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
       );
       return this.sendResponse(
         res,
@@ -29,7 +29,7 @@ export class DependencyController extends BaseController {
         taskId: req.params.taskId as string,
         dependsOnTaskId: req.body.dependsOnTaskId,
         type: req.body.type,
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
       });
       return this.sendResponse(
         res,
@@ -44,7 +44,10 @@ export class DependencyController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.delete(req.params.id as string, (req.organizationId as string));
+      await this.service.delete(
+        req.params.id as string,
+        req.organizationId as string,
+      );
       return this.sendResponse(res, null, 'Dependency deleted successfully');
     } catch (err) {
       return next(err);

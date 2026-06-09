@@ -33,10 +33,16 @@ export class ProjectService extends BaseService {
       const activities =
         await this.activityService.getLatestActivityByProjectIds(projectIds);
 
-      const activityMap = activities.reduce((acc: any, curr: any) => {
-        acc[curr.projectId] = curr.lastActivity;
-        return acc;
-      }, {});
+      const activityMap = activities.reduce(
+        (
+          acc: Record<string, unknown>,
+          curr: { projectId: string; lastActivity: unknown },
+        ) => {
+          acc[curr.projectId] = curr.lastActivity;
+          return acc;
+        },
+        {},
+      );
 
       const seventyTwoHoursAgo = new Date();
       seventyTwoHoursAgo.setHours(seventyTwoHoursAgo.getHours() - 72);
@@ -151,7 +157,11 @@ export class ProjectService extends BaseService {
       return project;
     }, 'ProjectService.createProject');
 
-  updateProject = (id: string, organizationId: string, data: any) =>
+  updateProject = (
+    id: string,
+    organizationId: string,
+    data: Record<string, unknown>,
+  ) =>
     this.safeExecute(async () => {
       const project = await this.projectRepo.update(id, organizationId, data);
       if (!project) {

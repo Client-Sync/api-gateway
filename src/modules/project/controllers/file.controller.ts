@@ -15,7 +15,7 @@ export class FileController extends BaseController {
     try {
       const result = await this.service.listByProject(
         req.params.projectId as string,
-        (req.organizationId as string),
+        req.organizationId as string,
         req.query.taskId as string,
       );
       return this.sendResponse(res, result, 'Files retrieved successfully');
@@ -63,7 +63,7 @@ export class FileController extends BaseController {
         mimeType: req.file.mimetype,
         size: req.file.size,
         projectId: req.params.projectId as string,
-        organizationId: (req.organizationId as string),
+        organizationId: req.organizationId as string,
         uploadedBy: req.user!.id,
         taskId: req.body.taskId || req.query.taskId,
       });
@@ -76,7 +76,10 @@ export class FileController extends BaseController {
 
   delete = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      await this.service.deleteFile(req.params.id as string, (req.organizationId as string));
+      await this.service.deleteFile(
+        req.params.id as string,
+        req.organizationId as string,
+      );
       return this.sendResponse(res, null, 'File deleted successfully');
     } catch (err) {
       return next(err);
