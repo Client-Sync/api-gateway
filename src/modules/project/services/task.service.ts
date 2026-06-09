@@ -127,6 +127,18 @@ export class TaskService extends BaseService {
     if (filters.assigneeId) {
       if (filters.assigneeId === 'null' || filters.assigneeId === 'none') {
         qb.andWhere('task.assigneeId IS NULL');
+      } else if (filters.assigneeId.includes(',')) {
+        const assigneeIds = filters.assigneeId
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean);
+        const params: Record<string, string> = {};
+        const conditions = assigneeIds.map((id, i) => {
+          params[`aid${i}`] = id;
+          params[`aidLike${i}`] = `%${id}%`;
+          return `(task.assigneeId = :aid${i} OR task.assigneeIds LIKE :aidLike${i})`;
+        });
+        qb.andWhere(`(${conditions.join(' OR ')})`, params);
       } else {
         qb.andWhere(
           '(task.assigneeId = :assigneeId OR task.assigneeIds LIKE :assigneeIdLike)',
