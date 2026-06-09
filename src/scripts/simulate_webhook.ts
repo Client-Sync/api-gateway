@@ -5,7 +5,10 @@ import crypto from 'crypto';
 const WEBHOOK_SECRET = 'whsec_test_secret';
 const WEBHOOK_URL = 'http://localhost:4000/api/v1/organizations/webhook';
 
-async function simulateWebhook(eventType: string, dataObject: any) {
+async function simulateWebhook(
+  eventType: string,
+  dataObject: Record<string, unknown>,
+) {
   const payload = JSON.stringify({
     id: 'evt_test' + Date.now(),
     type: eventType,
@@ -35,9 +38,13 @@ async function simulateWebhook(eventType: string, dataObject: any) {
     console.log(
       `✅ Success: ${response.status} - ${JSON.stringify(response.data)}`,
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const axiosError = error as {
+      response?: { status?: number; data?: { message?: string } };
+      message?: string;
+    };
     console.error(
-      `❌ Failed: ${error.response?.status} - ${error.response?.data?.message || error.message}`,
+      `❌ Failed: ${axiosError.response?.status} - ${axiosError.response?.data?.message ?? (error instanceof Error ? error.message : String(error))}`,
     );
   }
 }

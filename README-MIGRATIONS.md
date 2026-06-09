@@ -88,7 +88,7 @@ Use an **init container** to run migrations before the app container starts:
 initContainers:
   - name: migrate
     image: your-app:latest
-    command: ["pnpm", "migration:run"]
+    command: ['pnpm', 'migration:run']
     envFrom:
       - secretRef:
           name: db-credentials

@@ -11,7 +11,7 @@ export class ProjectMemberRepository {
     return this.repo.find({
       where: { projectId, organizationId },
       relations: {
-        user: true
+        user: true,
       } as any,
     });
   };

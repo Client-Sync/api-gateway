@@ -93,16 +93,19 @@ async function syncStorageUsage() {
             );
           }
         }
-      } catch (subErr: any) {
+      } catch (subErr: unknown) {
+        const subErrMessage =
+          subErr instanceof Error ? subErr.message : String(subErr);
         Logger.error(
-          `Error syncing storage for Org ${sub.organizationId}: ${subErr.message}`,
+          `Error syncing storage for Org ${sub.organizationId}: ${subErrMessage}`,
         );
       }
     }
 
     Logger.info('✅ Nightly storage usage synchronization completed!');
-  } catch (err: any) {
-    Logger.error(`Storage sync cron failed: ${err.message}`);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    Logger.error(`Storage sync cron failed: ${message}`);
   }
 }
 
