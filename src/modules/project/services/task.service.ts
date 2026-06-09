@@ -479,6 +479,16 @@ export class TaskService extends BaseService {
         data.sortOrder = sortOrder;
       }
 
+      if (data.parentTaskId && !data.sprintId) {
+        const parent = await this.repo.findOne({
+          where: { id: data.parentTaskId as string },
+          select: { sprintId: true } as any,
+        });
+        if (parent?.sprintId) {
+          data.sprintId = parent.sprintId;
+        }
+      }
+
       const task = this.repo.create(data as any) as unknown as Task;
       const saved = await this.repo.save(task);
 
