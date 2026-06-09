@@ -93,6 +93,7 @@ export class TaskService extends BaseService {
     const qb = this.repo
       .createQueryBuilder('task')
       .leftJoinAndSelect('task.assignee', 'assignee')
+      .loadRelationCountAndMap('task.subtasksCount', 'task.subtasks')
       .where('task.projectId = :projectId', { projectId })
       .andWhere('task.organizationId = :organizationId', { organizationId });
 
