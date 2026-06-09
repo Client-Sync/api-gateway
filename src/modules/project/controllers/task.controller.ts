@@ -129,6 +129,24 @@ export class TaskController extends BaseController {
     }
   };
 
+  duplicate = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.duplicateTask(
+        req.params.id as string,
+        req.organizationId as string,
+        req.user!.id,
+      );
+      return this.sendResponse(
+        res,
+        result,
+        'Task duplicated successfully',
+        201,
+      );
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   bulkUpdate = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.bulkUpdate(

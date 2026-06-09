@@ -948,6 +948,78 @@ export class TaskService extends BaseService {
     }, 'TaskService.deleteTask');
   }
 
+  async duplicateTask(id: string, organizationId: string, userId: string) {
+    return this.safeExecute(async () => {
+      const original = await this.repo.findOne({
+        where: { id, organizationId },
+      });
+      if (!original) throw new Error('Task not found');
+
+      const project = await this.projectRepo.findOne({
+        where: { id: original.projectId, organizationId },
+      });
+      if (!project) throw new Error('Project not found');
+
+      const maxTaskQuery = await this.repo
+        .createQueryBuilder('task')
+        .select('MAX(task.task_number)', 'maxNum')
+        .addSelect('MAX(task.sort_order)', 'maxSort')
+        .where('task.project_id = :projectId', {
+          projectId: original.projectId,
+        })
+        .getRawOne();
+
+      const taskNumber = (parseInt(maxTaskQuery?.maxNum, 10) || 0) + 1;
+      const sortOrder = (parseInt(maxTaskQuery?.maxSort, 10) || 0) + 1000;
+      const projectKey =
+        project.projectKey ||
+        project.name
+          .substring(0, 3)
+          .toUpperCase()
+          .replace(/[^A-Z]/g, '') ||
+        'TSK';
+
+      const duplicate = this.repo.create({
+        name: `${original.name} (copy)`,
+        description: original.description,
+        status: 'TODO',
+        priority: original.priority,
+        taskType: original.taskType,
+        estimatedHours: original.estimatedHours,
+        storyPoints: original.storyPoints,
+        sprintId: original.sprintId,
+        parentTaskId: original.parentTaskId,
+        assigneeId: original.assigneeId,
+        assigneeIds: original.assigneeIds,
+        projectId: original.projectId,
+        organizationId,
+        createdBy: userId,
+        taskNumber,
+        taskKey: `${projectKey}-${taskNumber}`,
+        sortOrder,
+        isChangeRequest: original.isChangeRequest,
+        price: original.price,
+        startDate: original.startDate,
+        dueDate: original.dueDate,
+      } as any);
+
+      const saved = (await this.repo.save(duplicate)) as unknown as Task;
+
+      getIO().to(`project:${original.projectId}`).emit('task:created', saved);
+
+      await this.activityService.log({
+        organizationId,
+        userId,
+        action: 'TASK_CREATED',
+        resourceType: 'PROJECT',
+        resourceId: original.projectId,
+        metadata: { taskName: saved.name, duplicatedFrom: original.name },
+      });
+
+      return saved;
+    }, 'TaskService.duplicateTask');
+  }
+
   async bulkUpdate(
     organizationId: string,
     data: { taskIds: string[]; updates: Record<string, any> },

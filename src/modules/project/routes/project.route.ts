@@ -394,6 +394,15 @@ router.post(
   taskController.reject,
 );
 
+router.post(
+  '/:orgId/projects/:projectId/tasks/:id/duplicate',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('tasks:manage'),
+  taskController.duplicate,
+);
+
 router.delete(
   '/:orgId/projects/:projectId/tasks/:id',
   AuthMiddleware.authenticate,
