@@ -1538,7 +1538,7 @@ router.get(
         order: { endDate: 'ASC' },
       });
 
-      const data = sprints.map((s) => ({
+      const data = sprints.map((s: any) => ({
         id: s.id,
         name: s.name,
         startDate: s.startDate,
