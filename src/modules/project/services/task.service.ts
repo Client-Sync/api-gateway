@@ -93,7 +93,6 @@ export class TaskService extends BaseService {
     const qb = this.repo
       .createQueryBuilder('task')
       .leftJoinAndSelect('task.assignee', 'assignee')
-      .loadRelationCountAndMap('task.subtasksCount', 'task.subtasks')
       .where('task.projectId = :projectId', { projectId })
       .andWhere('task.organizationId = :organizationId', { organizationId });
 
@@ -219,6 +218,26 @@ export class TaskService extends BaseService {
     qb.skip(page * limit).take(limit);
 
     const [tasks, total] = await qb.getManyAndCount();
+
+    // Attach subtask counts via a single batched query
+    if (tasks.length > 0) {
+      const taskIds = tasks.map((t) => t.id);
+      const subtaskCounts = await this.repo
+        .createQueryBuilder('sub')
+        .select('sub.parentTaskId', 'parentTaskId')
+        .addSelect('COUNT(sub.id)', 'cnt')
+        .where('sub.parentTaskId IN (:...taskIds)', { taskIds })
+        .groupBy('sub.parentTaskId')
+        .getRawMany<{ parentTaskId: string; cnt: string }>();
+      const countMap: Record<string, number> = {};
+      for (const row of subtaskCounts) {
+        countMap[row.parentTaskId] = parseInt(row.cnt, 10);
+      }
+      for (const task of tasks) {
+        (task as Task & { subtasksCount: number }).subtasksCount =
+          countMap[task.id] ?? 0;
+      }
+    }
 
     const allAssigneeIds = Array.from(
       new Set(tasks.flatMap((t) => t.assigneeIds || []).filter((id) => !!id)),
