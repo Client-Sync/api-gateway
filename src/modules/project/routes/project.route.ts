@@ -32,9 +32,8 @@ import { MilestoneService } from '../services/milestone.service.js';
 import { ProjectMemberService } from '../services/project-member.service.js';
 import { TaskService } from '../services/task.service.js';
 import { InvoiceService } from '../services/invoice.service.js';
-import { Project } from '../entities/project.entity.js';
-import { Task, TaskStatus } from '../entities/task.entity.js';
-import { Sprint, SprintStatus } from '../entities/sprint.entity.js';
+// NOTE: Do NOT import Project/Task/Sprint entities here — circular dep via project-member.entity
+// Use string-based AppDataSource.getRepository('...') instead (see health/velocity handlers below)
 
 import {
   createProjectSchema,
@@ -1439,8 +1438,8 @@ router.get(
     try {
       const orgId = String(req.params.orgId);
       const projectId = String(req.params.projectId);
-      const projectRepo = AppDataSource.getRepository(Project);
-      const taskRepo = AppDataSource.getRepository(Task);
+      const projectRepo = AppDataSource.getRepository('projects') as any;
+      const taskRepo = AppDataSource.getRepository('tasks') as any;
 
       const project = await projectRepo.findOne({
         where: { id: projectId, organizationId: orgId },
@@ -1454,16 +1453,14 @@ router.get(
         where: { projectId, organizationId: orgId, isArchived: false },
       });
 
-      const doneTasks = tasks.filter((t) => t.status === TaskStatus.DONE);
+      const doneTasks = tasks.filter((t: any) => t.status === 'DONE');
       const openTaskCount = tasks.filter(
-        (t) => t.status !== TaskStatus.DONE,
+        (t: any) => t.status !== 'DONE',
       ).length;
       const now = new Date();
       const overdueCount = tasks.filter(
-        (t) =>
-          t.dueDate &&
-          new Date(t.dueDate) < now &&
-          t.status !== TaskStatus.DONE,
+        (t: any) =>
+          t.dueDate && new Date(t.dueDate) < now && t.status !== 'DONE',
       ).length;
       const completionRate =
         tasks.length > 0 ? (doneTasks.length / tasks.length) * 100 : 0;
@@ -1531,12 +1528,12 @@ router.get(
     try {
       const orgId = String(req.params.orgId);
       const projectId = String(req.params.projectId);
-      const sprintRepo = AppDataSource.getRepository(Sprint);
+      const sprintRepo = AppDataSource.getRepository('sprints') as any;
       const sprints = await sprintRepo.find({
         where: {
           projectId,
           organizationId: orgId,
-          status: SprintStatus.COMPLETED,
+          status: 'COMPLETED',
         },
         order: { endDate: 'ASC' },
       });
