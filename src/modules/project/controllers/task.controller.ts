@@ -147,6 +147,47 @@ export class TaskController extends BaseController {
     }
   };
 
+  getRecurrence = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.getRecurrence(
+        req.params.id as string,
+        req.organizationId as string,
+      );
+      return this.sendResponse(res, result, 'Recurrence retrieved');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  setRecurrence = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.setRecurrence(
+        req.params.id as string,
+        req.organizationId as string,
+        req.body,
+      );
+      return this.sendResponse(res, result, 'Recurrence set', 201);
+    } catch (err) {
+      return next(err);
+    }
+  };
+
+  deleteRecurrence = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      await this.service.deleteRecurrence(
+        req.params.id as string,
+        req.organizationId as string,
+      );
+      return this.sendResponse(res, null, 'Recurrence removed');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   bulkUpdate = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.bulkUpdate(

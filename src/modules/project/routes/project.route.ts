@@ -1563,4 +1563,32 @@ router.get(
   },
 );
 
+// ── Task Recurrence ────────────────────────────────────────────────────────
+router.get(
+  '/:orgId/projects/:projectId/tasks/:id/recurrence',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('tasks:read'),
+  taskController.getRecurrence,
+);
+
+router.post(
+  '/:orgId/projects/:projectId/tasks/:id/recurrence',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('tasks:manage'),
+  taskController.setRecurrence,
+);
+
+router.delete(
+  '/:orgId/projects/:projectId/tasks/:id/recurrence',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('tasks:manage'),
+  taskController.deleteRecurrence,
+);
+
 export default router;

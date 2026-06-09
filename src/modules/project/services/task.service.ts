@@ -1,5 +1,9 @@
 import { AppDataSource } from '../../../config/data-source.js';
 import { Task, TaskStatus } from '../entities/task.entity.js';
+import {
+  TaskRecurrence,
+  RecurrenceInterval,
+} from '../entities/task-recurrence.entity.js';
 
 export interface TaskFilters {
   page?: string;
@@ -1173,5 +1177,94 @@ export class TaskService extends BaseService {
       (id: string) => id !== userId,
     );
     await this.repo.update({ id: taskId } as any, { watcherIds: watchers });
+  }
+
+  // ── Recurrence ────────────────────────────────────────────────────────────
+
+  private recurrenceRepo = AppDataSource.getRepository(TaskRecurrence);
+
+  async getRecurrence(taskId: string, organizationId: string) {
+    return this.recurrenceRepo.findOne({
+      where: { taskId, organizationId, isActive: true } as any,
+    });
+  }
+
+  async setRecurrence(
+    taskId: string,
+    organizationId: string,
+    data: {
+      interval: RecurrenceInterval;
+      dayOfWeek?: number;
+      dayOfMonth?: number;
+    },
+  ) {
+    return this.safeExecute(async () => {
+      const task = await this.repo.findOne({
+        where: { id: taskId, organizationId } as any,
+      });
+      if (!task) throw new AppError('Task not found', 404);
+
+      // Deactivate any existing recurrence
+      await this.recurrenceRepo.update({ taskId, organizationId } as any, {
+        isActive: false,
+      });
+
+      const nextRunAt = this.computeNextRun(
+        data.interval,
+        data.dayOfWeek,
+        data.dayOfMonth,
+      );
+
+      const rec = this.recurrenceRepo.create({
+        taskId,
+        organizationId,
+        interval: data.interval,
+        dayOfWeek: data.dayOfWeek,
+        dayOfMonth: data.dayOfMonth,
+        nextRunAt,
+        isActive: true,
+      });
+      return this.recurrenceRepo.save(rec);
+    }, 'TaskService.setRecurrence');
+  }
+
+  async deleteRecurrence(taskId: string, organizationId: string) {
+    await this.recurrenceRepo.update({ taskId, organizationId } as any, {
+      isActive: false,
+    });
+  }
+
+  private computeNextRun(
+    interval: RecurrenceInterval,
+    dayOfWeek?: number,
+    dayOfMonth?: number,
+  ): Date {
+    const now = new Date();
+    if (interval === RecurrenceInterval.DAILY) {
+      const d = new Date(now);
+      d.setDate(d.getDate() + 1);
+      d.setHours(9, 0, 0, 0);
+      return d;
+    }
+    if (interval === RecurrenceInterval.WEEKLY) {
+      const d = new Date(now);
+      const targetDow = dayOfWeek ?? 1; // Monday default
+      const diff = (targetDow - d.getDay() + 7) % 7 || 7;
+      d.setDate(d.getDate() + diff);
+      d.setHours(9, 0, 0, 0);
+      return d;
+    }
+    // MONTHLY
+    const d = new Date(now);
+    const targetDom = dayOfMonth ?? d.getDate();
+    d.setMonth(d.getMonth() + 1);
+    d.setDate(
+      Math.min(
+        targetDom,
+        new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(),
+      ),
+    );
+    d.setHours(9, 0, 0, 0);
+    return d;
   }
 }
