@@ -1563,6 +1563,108 @@ router.get(
   },
 );
 
+// ── Active Timer (org-level) ───────────────────────────────────────────────
+router.get(
+  '/:orgId/active-timer',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  timeEntryController.getActiveTimer,
+);
+
+// ── Cycle Time Analytics ───────────────────────────────────────────────────
+router.get(
+  '/:orgId/projects/:projectId/cycle-time',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('projects:read'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { projectId, orgId } = req.params;
+      const historyRepo = AppDataSource.getRepository('task_history') as any;
+
+      // Find all status transitions to IN_PROGRESS and DONE per task
+      const rows = await AppDataSource.query(
+        `SELECT
+           th.task_id,
+           t.name AS task_name,
+           t.task_key,
+           MIN(CASE WHEN th.new_value = 'IN_PROGRESS' THEN th.created_at END) AS first_in_progress_at,
+           MIN(CASE WHEN th.new_value = 'DONE'        THEN th.created_at END) AS first_done_at
+         FROM task_history th
+         JOIN tasks t ON t.id = th.task_id
+         WHERE th.field = 'status'
+           AND t.project_id = $1
+           AND t.organization_id = $2
+           AND th.new_value IN ('IN_PROGRESS', 'DONE')
+         GROUP BY th.task_id, t.name, t.task_key
+         HAVING
+           MIN(CASE WHEN th.new_value = 'IN_PROGRESS' THEN th.created_at END) IS NOT NULL
+           AND MIN(CASE WHEN th.new_value = 'DONE'    THEN th.created_at END) IS NOT NULL`,
+        [projectId, orgId],
+      );
+
+      void historyRepo; // suppress unused warning
+
+      const tasks = rows
+        .map((r: any) => {
+          const startMs = new Date(r.first_in_progress_at).getTime();
+          const endMs = new Date(r.first_done_at).getTime();
+          const cycleDays = parseFloat(
+            ((endMs - startMs) / 86_400_000).toFixed(2),
+          );
+          return {
+            taskId: r.task_id,
+            taskKey: r.task_key,
+            taskName: r.task_name,
+            cycleDays,
+          };
+        })
+        .filter((t: any) => t.cycleDays >= 0);
+
+      const sorted = [...tasks].sort(
+        (a: any, b: any) => a.cycleDays - b.cycleDays,
+      );
+      const avg = tasks.length
+        ? parseFloat(
+            (
+              tasks.reduce((s: number, t: any) => s + t.cycleDays, 0) /
+              tasks.length
+            ).toFixed(2),
+          )
+        : 0;
+      const median = sorted.length
+        ? sorted[Math.floor(sorted.length / 2)].cycleDays
+        : 0;
+      const p95 = sorted.length
+        ? sorted[Math.floor(sorted.length * 0.95)].cycleDays
+        : 0;
+
+      // Histogram buckets
+      const buckets = [
+        { label: '≤1d', min: 0, max: 1 },
+        { label: '2–3d', min: 1, max: 3 },
+        { label: '4–7d', min: 3, max: 7 },
+        { label: '8–14d', min: 7, max: 14 },
+        { label: '15–30d', min: 14, max: 30 },
+        { label: '30d+', min: 30, max: Infinity },
+      ].map((b) => ({
+        label: b.label,
+        count: tasks.filter(
+          (t: any) => t.cycleDays > b.min && t.cycleDays <= b.max,
+        ).length,
+      }));
+
+      res.json({
+        success: true,
+        data: { tasks, avg, median, p95, buckets, total: tasks.length },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // ── Task Recurrence ────────────────────────────────────────────────────────
 router.get(
   '/:orgId/projects/:projectId/tasks/:id/recurrence',

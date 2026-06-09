@@ -153,6 +153,9 @@ export class Task extends BaseEntity {
   @Column({ type: 'timestamptz', name: 'due_date', nullable: true })
   dueDate?: Date;
 
+  @Column({ name: 'milestone_id', type: 'uuid', nullable: true })
+  milestoneId?: string;
+
   @Column({ name: 'project_id', type: 'uuid' })
   projectId!: string;
 

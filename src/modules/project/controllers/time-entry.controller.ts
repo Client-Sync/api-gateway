@@ -79,4 +79,16 @@ export class TimeEntryController extends BaseController {
       return next(err);
     }
   };
+
+  getActiveTimer = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.getActiveTimer(
+        req.user!.id,
+        req.organizationId as string,
+      );
+      return this.sendResponse(res, result, 'Active timer retrieved');
+    } catch (err) {
+      return next(err);
+    }
+  };
 }

@@ -112,4 +112,16 @@ export class TimeEntryService extends BaseService {
       return true;
     }, 'TimeEntryService.delete');
   }
+
+  async getActiveTimer(userId: string, organizationId: string) {
+    return this.repo
+      .createQueryBuilder('te')
+      .leftJoinAndSelect('te.task', 'task')
+      .where('te.userId = :userId', { userId })
+      .andWhere('te.organizationId = :organizationId', { organizationId })
+      .andWhere('te.startedAt IS NOT NULL')
+      .andWhere('te.stoppedAt IS NULL')
+      .orderBy('te.startedAt', 'DESC')
+      .getOne();
+  }
 }
