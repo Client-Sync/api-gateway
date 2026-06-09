@@ -1,6 +1,5 @@
 import { Entity, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { BaseEntity } from '../../../common/base/base.entity.js';
-import { Project } from './project.entity.js';
 import { User } from '../../user/entities/user.entity.js';
 
 export enum ProjectRole {
@@ -19,9 +18,10 @@ export class ProjectMember extends BaseEntity {
   @Column({ name: 'organization_id', type: 'uuid' })
   organizationId!: string;
 
-  @ManyToOne(() => Project, { onDelete: 'CASCADE' })
+  @ManyToOne('Project', { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'project_id' })
-  project!: Project;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  project!: any;
 
   @Column({ name: 'user_id', type: 'uuid' })
   userId!: string;
