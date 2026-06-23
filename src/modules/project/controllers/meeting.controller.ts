@@ -58,6 +58,18 @@ export class MeetingController extends BaseController {
     }
   };
 
+  getParticipants = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.getLiveParticipants(
+        req.params.meetingId as string,
+        req.organizationId as string,
+      );
+      return this.sendResponse(res, result, 'Live participants');
+    } catch (err) {
+      return next(err);
+    }
+  };
+
   updateNotes = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.updateNotes(

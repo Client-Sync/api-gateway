@@ -370,6 +370,70 @@ export class MeetingService extends BaseService {
     }, 'MeetingService.endMeeting');
   }
 
+  /**
+   * Auto-completes ONGOING meetings whose LiveKit room is empty. Instant
+   * meetings are never explicitly "ended", so without this they linger as
+   * ONGOING forever — showing "LIVE NOW" and an ever-growing duration. A grace
+   * window from startedAt protects freshly-started meetings whose host is still
+   * in the lobby and hasn't connected to LiveKit yet.
+   */
+  async cleanupStaleMeetings(graceMinutes = 10) {
+    const graceCutoff = new Date(Date.now() - graceMinutes * 60 * 1000);
+    const ongoing = await this.repo.findBy({ status: MeetingStatus.ONGOING });
+    if (ongoing.length === 0) return 0;
+
+    const roomClient = this.getRoomClient();
+    let completed = 0;
+
+    for (const meeting of ongoing) {
+      // Still inside the grace window — host may not have connected yet.
+      if (!meeting.startedAt || new Date(meeting.startedAt) > graceCutoff) {
+        continue;
+      }
+
+      let isEmpty = false;
+      try {
+        const infos = await roomClient.listParticipants(meeting.roomName);
+        isEmpty = infos.length === 0;
+      } catch {
+        // Room not found — LiveKit already closed it past its empty_timeout,
+        // so the meeting is effectively over.
+        isEmpty = true;
+      }
+      if (!isEmpty) continue;
+
+      // Prefer the last attendee departure as the true end time; else now.
+      const leftTimes = (meeting.attendees || [])
+        .map((a) => a.leftAt)
+        .filter((t): t is string => Boolean(t))
+        .map((t) => new Date(t).getTime())
+        .filter((t) => !Number.isNaN(t));
+      const endedAt = leftTimes.length
+        ? new Date(Math.max(...leftTimes))
+        : new Date();
+      const endIso = formatISO(endedAt);
+
+      const attendees = (meeting.attendees || []).map((a) => ({
+        ...a,
+        leftAt: a.leftAt || endIso,
+      }));
+
+      await this.repo.update(meeting.id, {
+        status: MeetingStatus.COMPLETED,
+        endedAt,
+        attendees,
+      });
+      completed++;
+    }
+
+    if (completed > 0) {
+      this.logger.info(
+        `[MeetingCleanup] Auto-completed ${completed} empty meeting(s).`,
+      );
+    }
+    return completed;
+  }
+
   async cancelMeeting(
     meetingId: string,
     organizationId: string,
@@ -623,6 +687,40 @@ export class MeetingService extends BaseService {
       if (!meeting) throw new AppError('Meeting not found', 404);
       return meeting;
     }, 'MeetingService.getById');
+  }
+
+  async getLiveParticipants(meetingId: string, organizationId: string) {
+    return this.safeExecute(async () => {
+      const meeting = await this.repo.findOneBy({
+        id: meetingId,
+        organizationId,
+      });
+      if (!meeting) throw new AppError('Meeting not found', 404);
+
+      let participants: Array<{ userId: string; name: string }> = [];
+      try {
+        const roomClient = this.getRoomClient();
+        const infos = await roomClient.listParticipants(meeting.roomName);
+        participants = infos.map((p) => ({
+          userId: p.identity,
+          name: p.name || p.identity,
+        }));
+      } catch (e: unknown) {
+        // Room may not exist yet (nobody has connected via LiveKit) — treat as
+        // empty rather than erroring, since the client polls this every 2s.
+        const eMessage = e instanceof Error ? e.message : String(e);
+        this.logger.warn(
+          `LiveKit listParticipants failed (room may be empty/not created): ${eMessage}`,
+        );
+      }
+
+      return {
+        meetingId: meeting.id,
+        status: meeting.status,
+        participants,
+        count: participants.length,
+      };
+    }, 'MeetingService.getLiveParticipants');
   }
 
   async inviteUser(

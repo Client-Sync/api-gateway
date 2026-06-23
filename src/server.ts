@@ -11,6 +11,7 @@ import { MaintenanceScheduler } from './modules/activity/services/maintenance.sc
 import { ReportScheduler } from './modules/organization/services/report.scheduler.js';
 import { UsageBillingScheduler } from './modules/organization/services/usage-billing.scheduler.js';
 import { DueDateNotificationService } from './modules/project/services/due-date-notification.service.js';
+import { MeetingCleanupScheduler } from './modules/project/services/meeting-cleanup.scheduler.service.js';
 import { RecurrenceSchedulerService } from './modules/project/services/recurrence-scheduler.service.js';
 import { TrialExpirationService } from './modules/project/services/trial-expiration.service.js';
 
@@ -55,6 +56,7 @@ class Server {
       new UsageBillingScheduler().startScheduler();
       new MaintenanceScheduler().startScheduler();
       new ReportScheduler().startScheduler();
+      new MeetingCleanupScheduler().startScheduler();
 
       this.setupGracefulShutdown();
       this.setupProcessHandlers();

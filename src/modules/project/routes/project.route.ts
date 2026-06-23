@@ -809,6 +809,17 @@ router.get(
   meetingController.getById,
 );
 
+router.get(
+  '/:orgId/projects/:projectId/meetings/:meetingId/participants',
+  AuthMiddleware.authenticate,
+  AuthMiddleware.requireOrgFromParam,
+  SubscriptionMiddleware.inject,
+  SubscriptionMiddleware.requireFeature('meetings'),
+  AuthMiddleware.requireProjectAccess,
+  AuthMiddleware.authorize('meetings:read'),
+  meetingController.getParticipants,
+);
+
 router.patch(
   '/:orgId/projects/:projectId/meetings/:meetingId/notes',
   AuthMiddleware.authenticate,
