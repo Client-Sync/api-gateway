@@ -1,12 +1,28 @@
 const { Client } = require('pg');
+require('dotenv').config();
+
+const {
+  DB_HOST,
+  DB_PORT = '5432',
+  DB_USER,
+  DB_PASSWORD,
+  DB_NAME,
+} = process.env;
+
+if (!DB_HOST || !DB_USER || !DB_PASSWORD || !DB_NAME) {
+  console.error(
+    'Missing database env vars (DB_HOST, DB_USER, DB_PASSWORD, DB_NAME). Check your .env.',
+  );
+  process.exit(1);
+}
 
 async function fix() {
   const client = new Client({
-    host: 'aws-1-ap-southeast-2.pooler.supabase.com',
-    port: 6543,
-    user: 'postgres.jqcyohrvltnhzmaedyho',
-    password: '6Ybb2WSxVM5F7BVb',
-    database: 'postgres',
+    host: DB_HOST,
+    port: Number(DB_PORT),
+    user: DB_USER,
+    password: DB_PASSWORD,
+    database: DB_NAME,
     ssl: { rejectUnauthorized: false },
   });
 

@@ -2,13 +2,23 @@ import Stripe from 'stripe';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+
+dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const stripe = new Stripe(
-  'sk_test_51TT1ShIGGei3qmUhkRAlfFwDoGyDn9hVCqoJYDBIqOUtuNQdoQTV6erxFp0o5bvtXCesovlvtjAiGJzH3DjPMbpn00pXyKhw83',
-);
+const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+
+if (!stripeSecretKey) {
+  console.error(
+    'STRIPE_SECRET_KEY is not set. Add it to your .env before running this script.',
+  );
+  process.exit(1);
+}
+
+const stripe = new Stripe(stripeSecretKey);
 
 async function main() {
   console.log(
