@@ -10,7 +10,6 @@ import { AppError } from './common/exceptions/app-error.js';
 import { ResponseInterceptor } from './common/interceptor/response.interceptor.js';
 import { correlationIdMiddleware } from './common/middleware/correlation-id.middleware.js';
 import { ErrorMiddleware } from './common/middleware/error.middleware.js';
-import { orgRateLimiter } from './common/middleware/org-rate-limiter.middleware.js';
 import { RequestLogger } from './common/middleware/request-logger.middleware.js';
 import { API_PREFIX } from './config/constants.js';
 import { AppDataSource } from './config/data-source.js';
@@ -96,7 +95,6 @@ app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 
 app.use(cookieParser());
-app.use(orgRateLimiter);
 app.use(ResponseInterceptor.handle);
 
 app.get('/health', async (_req, res) => {

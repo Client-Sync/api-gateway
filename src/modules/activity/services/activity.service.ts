@@ -109,10 +109,7 @@ export class ActivityService extends BaseService {
           ].join('|');
 
           const logHash = crypto
-            .createHmac(
-              'sha256',
-              env.encryptionSecret || 'default_audit_log_secret_key',
-            )
+            .createHmac('sha256', env.encryptionSecret)
             .update(hashPayload)
             .digest('hex');
 
@@ -269,10 +266,7 @@ export class ActivityService extends BaseService {
       ].join('|');
 
       const expectedHash = crypto
-        .createHmac(
-          'sha256',
-          env.encryptionSecret || 'default_audit_log_secret_key',
-        )
+        .createHmac('sha256', env.encryptionSecret)
         .update(hashPayload)
         .digest('hex');
 

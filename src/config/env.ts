@@ -23,10 +23,7 @@ const envSchema = z.object({
   REDIS_SENTINEL_NAME: z.string().default('mymaster'),
   REDIS_SENTINEL_PASSWORD: z.string().optional(),
   SEED_DATABASE: z.string().default('false'),
-  ENCRYPTION_SECRET: z
-    .string()
-    .min(32)
-    .default('default_very_long_secret_key_32_chars_long'),
+  ENCRYPTION_SECRET: z.string().min(32),
 
   CORS_ORIGIN: z.string().default('*'),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(15 * 60 * 1000),

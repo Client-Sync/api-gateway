@@ -10,7 +10,7 @@ export async function orgRateLimiter(
   res: Response,
   next: NextFunction,
 ) {
-  const orgId = req.organizationId || req.headers['x-organization-id'];
+  const orgId = req.organizationId;
   if (!orgId) return next();
 
   const key = `org-ratelimit:${orgId}`;

@@ -8,6 +8,7 @@ import { OrganizationMember } from '../../modules/organization/entities/organiza
 import { AppError } from '../exceptions/app-error.js';
 import { Logger } from '../logger/logger.js';
 import { getAccessTokenFromRequest } from '../utils/auth-cookies.js';
+import { orgRateLimiter } from './org-rate-limiter.middleware.js';
 
 interface JwtPayload {
   id: string;
@@ -93,7 +94,7 @@ export class AuthMiddleware {
 
   static requireOrg = async (
     req: Request,
-    _res: Response,
+    res: Response,
     next: NextFunction,
   ) => {
     try {
@@ -106,7 +107,7 @@ export class AuthMiddleware {
       req.organizationId = orgId;
 
       if (req.user?.isSuperAdmin) {
-        return next();
+        return orgRateLimiter(req, res, next);
       }
 
       if (req.method !== 'GET') {
@@ -126,7 +127,7 @@ export class AuthMiddleware {
       const cached = await getCachedMembership(req.user!.id, orgId);
       if (cached) {
         req.membership = cached;
-        return next();
+        return orgRateLimiter(req, res, next);
       }
 
       const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -176,7 +177,7 @@ export class AuthMiddleware {
 
       await setCachedMembership(req.user!.id, orgId, req.membership);
 
-      next();
+      await orgRateLimiter(req, res, next);
     } catch (err) {
       next(err);
     }
@@ -184,7 +185,7 @@ export class AuthMiddleware {
 
   static requireOrgFromParam = async (
     req: Request,
-    _res: Response,
+    res: Response,
     next: NextFunction,
   ) => {
     try {
@@ -197,7 +198,7 @@ export class AuthMiddleware {
       req.organizationId = orgId;
 
       if (req.user?.isSuperAdmin) {
-        return next();
+        return orgRateLimiter(req, res, next);
       }
 
       if (req.method !== 'GET') {
@@ -217,7 +218,7 @@ export class AuthMiddleware {
       const cached = await getCachedMembership(req.user!.id, orgId);
       if (cached) {
         req.membership = cached;
-        return next();
+        return orgRateLimiter(req, res, next);
       }
 
       const memberRepo = AppDataSource.getRepository(OrganizationMember);
@@ -260,7 +261,7 @@ export class AuthMiddleware {
 
       await setCachedMembership(req.user!.id, orgId, req.membership);
 
-      next();
+      await orgRateLimiter(req, res, next);
     } catch (err) {
       next(err);
     }
