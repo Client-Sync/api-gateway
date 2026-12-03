@@ -179,8 +179,8 @@ export async function seedAdmin() {
       }
     }
 
-    const adminEmail = process.env.ADMIN_EMAIL || 'admin@client-sync.com';
-    const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@123';
+    const adminEmail = process.env.ADMIN_EMAIL;
+    const adminPassword = process.env.ADMIN_PASSWORD;
 
     const existingAdmin = await userRepo.findOne({
       where: { isSuperAdmin: true },
@@ -188,6 +188,13 @@ export async function seedAdmin() {
 
     if (existingAdmin) {
       Logger.info(`Super Admin already exists: ${existingAdmin.email}`);
+      return;
+    }
+
+    if (!adminEmail || !adminPassword) {
+      Logger.warn(
+        'No Super Admin exists. Set ADMIN_EMAIL and ADMIN_PASSWORD to create one on the next start.',
+      );
       return;
     }
 
@@ -214,7 +221,6 @@ export async function seedAdmin() {
 
     await userRepo.save(newAdmin);
     Logger.info(`New Super Admin created: ${adminEmail}`);
-    Logger.info(`Default password: ${adminPassword}`);
   } catch (err) {
     Logger.error('Failed to seed default data', err);
   }
