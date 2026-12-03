@@ -4,7 +4,11 @@ import jwt from 'jsonwebtoken';
 import http from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { Logger } from '../common/logger/logger.js';
-import { OrganizationMember } from '../modules/organization/entities/organization-member.entity.js';
+import {
+  MemberStatus,
+  MemberType,
+  OrganizationMember,
+} from '../modules/organization/entities/organization-member.entity.js';
 import { ProjectMember } from '../modules/project/entities/project-member.entity.js';
 import { AppDataSource } from './data-source.js';
 import { env } from './env.js';
@@ -148,7 +152,18 @@ export function initSocket(server: http.Server) {
             const project = await AppDataSource.getRepository(Project).findOne({
               where: { id: projectId },
             });
-            if (!project || project.isPrivate) {
+            const memberRepo = AppDataSource.getRepository(OrganizationMember);
+            const orgMember =
+              project && !project.isPrivate
+                ? await memberRepo.findOne({
+                    where: { organizationId: project.organizationId, userId },
+                  })
+                : null;
+            if (
+              !orgMember ||
+              orgMember.status === MemberStatus.SUSPENDED ||
+              orgMember.memberType === MemberType.GUEST
+            ) {
               Logger.warn(
                 `[Socket] Unauthorized project join: user=${userId} project=${projectId}`,
               );
